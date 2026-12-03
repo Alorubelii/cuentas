@@ -388,7 +388,7 @@ function start(justCreated){
 }
 window.addEventListener("hashchange",()=>{if(hashCode()&&hashCode()!==code){location.reload()}});
 start();
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 </script>
 </body>
 </html>
