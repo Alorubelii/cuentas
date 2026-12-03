@@ -69,7 +69,9 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .p1{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc2)}
 .nt{margin:6px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .lk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.lk a{font-size:14px;font-weight:700;color:var(--ink);background:var(--chip);border-radius:10px;padding:7px 11px;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it{--g:12px}.lk{gap:8px;margin:10px calc(-44px - var(--g)) 0}.lk a{flex:1 1 auto;justify-content:center;display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px;font-weight:800;color:var(--acc2);background:color-mix(in srgb,var(--acc) 13%,var(--card));border:1.5px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:12px;padding:8px 13px;text-decoration:none;max-width:100%}
+.lk a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lk svg{flex:none;width:17px;height:17px}
+.lk a:active{background:color-mix(in srgb,var(--acc) 25%,var(--card))}
 .who{margin-top:8px;font-size:13px;color:var(--ok);font-weight:700}
 .ed{width:44px;height:44px;border:0;background:none;border-radius:12px;cursor:pointer;color:var(--mute);display:grid;place-items:center}
 .ed svg{width:20px;height:20px}
@@ -121,7 +123,7 @@ span.chk{cursor:default}
 /* Móviles pequeños o plegable cerrado */
 @media (max-width:360px){
   .tabs button{font-size:13px;padding:8px 2px}.top svg{width:56px;height:56px}
-  .money b{font-size:15px}.it{gap:10px;padding:12px}.sc{padding:20px}
+  .money b{font-size:15px}.it{gap:10px;--g:10px;padding:12px}.sc{padding:20px}
 }
 /* ===== Vertical ancho: iPhone Duo abierto en vertical, tablets ===== */
 @media (min-width:640px) and (orientation:portrait){
@@ -378,7 +380,7 @@ function card(i){
   <div><div class="nm">${esc(i.name)}${i.qty>1?` <span class="qt">×${esc(i.qty)}</span>`:""}</div>
   <div class="meta"><span class="p p${esc(i.prio)}">${esc(PRIO[i.prio]||"Útil")}</span>${i.price?`<span class="pr">${esc(eur(i.price*(i.qty||1)))}</span>`:""}</div>
   ${i.note?`<p class="nt">${esc(i.note)}</p>`:""}
-  ${links.length?`<div class="lk">${links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join("")}</div>`:""}
+  ${links.length?`<div class="lk">${links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ver en ${esc(host(u))}</span></a>`).join("")}</div>`:""}
   ${i.bought?`<div class="who">Comprado por ${esc(who(i.boughtBy))}${i.boughtAt?" · "+esc(fdate(i.boughtAt)):""}</div>`:""}</div>
   ${ro()?"<span></span>":`<button class="ed" type="button" data-act="edit" aria-label="Editar ${esc(i.name)}">${IED}</button>`}</li>`;
 }
