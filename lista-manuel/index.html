@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>La lista de Manuel</title>
 <meta name="theme-color" content="#cfe6f5">
+<meta name="color-scheme" content="light only">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Manuel">
 <link rel="manifest" href="manifest.json">
@@ -18,11 +20,11 @@
    PICTURE: la propia lista viva, arriba la barra de progreso que se llena
    COLOUR and TYPE: azul cielo de fondo, tinta marina, coral de acento; Baloo 2 + Nunito
    LAYOUT: una columna de móvil, hasta 720px, botón Añadir fijo abajo */
-:root{color-scheme:light dark;
+:root{color-scheme:light;
 --bg:light-dark(#f3f8fc,#0d1824);--band:light-dark(#cfe6f5,#17324a);--card:light-dark(#fff,#142536);
 --ink:light-dark(#12304a,#e8f1f8);--mute:light-dark(#5a7085,#94aabd);--line:light-dark(#dbe8f1,#24405a);
 --acc:#ff7a59;--acc2:light-dark(#e85d3c,#ff9478);--ok:light-dark(#2e8f6f,#5cc9a3);--chip:light-dark(#e6f1f9,#1b3248)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root,:root[data-theme]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
