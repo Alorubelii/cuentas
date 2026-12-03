@@ -19,7 +19,7 @@
    IDEA: la etiqueta de una prenda de bebé: cada cosa es una tarjetita que se tacha al comprarla
    PICTURE: la propia lista viva, arriba la barra de progreso que se llena
    COLOUR and TYPE: azul cielo de fondo, tinta marina, coral de acento; Baloo 2 + Nunito
-   LAYOUT: una columna de móvil, hasta 720px, botón Añadir fijo abajo */
+   LAYOUT: vertical estrecho = una columna; vertical ancho = cabecera partida y lista a 2 columnas; horizontal = panel lateral + lista */
 :root{color-scheme:light;
 --bg:light-dark(#f3f8fc,#0d1824);--band:light-dark(#cfe6f5,#17324a);--card:light-dark(#fff,#142536);
 --ink:light-dark(#12304a,#e8f1f8);--mute:light-dark(#5a7085,#94aabd);--line:light-dark(#dbe8f1,#24405a);
@@ -117,29 +117,71 @@ span.chk{cursor:default}
 .inv h2{margin:0;color:var(--ink);font-size:17px}.inv p{font-size:14px}
 .inv .row .btn{width:100%}
 [hidden]{display:none!important}
+@media (max-width:440px){.tabs button{font-size:14px;padding:10px 2px;white-space:nowrap}}
 /* Móviles pequeños o plegable cerrado */
 @media (max-width:360px){
   .tabs button{font-size:13px;padding:8px 2px}.top svg{width:56px;height:56px}
   .money b{font-size:15px}.it{gap:10px;padding:12px}.sc{padding:20px}
 }
-/* Plegable abierto, tablets y pantallas anchas */
-@media (min-width:700px){
-  .wrap{max-width:1040px}
-  #list ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
-  .prog{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px 28px;align-items:center}
-  .prog .pl{grid-column:1/-1}.prog .track{margin:0}
-  #fab{max-width:420px}
-  #sheet{align-items:center;padding:24px}
-  form{border-radius:24px;max-height:88vh}
+/* ===== Vertical ancho: iPhone Duo abierto en vertical, tablets ===== */
+@media (min-width:640px) and (orientation:portrait){
+  .wrap{max-width:1040px;padding:0 28px}
+  header{padding-bottom:20px}
+  header .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px 24px;align-items:end}
+  .top svg{width:64px;height:64px}
+  .prog{margin-top:0}
+  .hbrow{grid-column:1;grid-row:2;margin-top:0}
+  .prog{grid-column:2;grid-row:1/3}
+  .ctl{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 14px;align-items:center}
+  .ctl .tabs button{white-space:nowrap;font-size:15px;padding:10px 4px}
+  .ctl .tabs{margin:18px 0 0}.ctl .tools{margin-top:18px}.ctl .cats{grid-column:1/-1}
+  #list ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:start}
+  #fab{max-width:440px}
+  #sheet{align-items:center;padding:24px}form{border-radius:24px;max-height:88vh}
   .sc{max-width:520px}
 }
-/* Plegable abierto con la bisagra en medio: nada queda partido */
+/* ===== Horizontal: cualquier móvil girado, Duo cerrado o abierto =====
+   Panel fijo a la izquierda con resumen y filtros; la lista se desplaza a la derecha */
+@media (orientation:landscape) and (min-width:600px){
+  #app{display:grid;grid-template-columns:clamp(304px,37vw,380px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:100vh;height:100dvh}
+  .side{grid-column:1;grid-row:1;overflow-y:auto;overscroll-behavior:contain;background:var(--band);padding-left:env(safe-area-inset-left)}
+  header{border-radius:0;padding-bottom:4px}
+  .side .wrap{max-width:none;padding:0 18px}
+  h1{font-size:clamp(26px,3.4vw,36px)}.top svg{width:56px;height:56px}
+  .ctl{padding-bottom:18px!important}
+  .ctl .tabs{background:color-mix(in srgb,var(--card) 55%,transparent);margin-top:14px}
+  .tabs button{font-size:14px;padding:8px 2px;white-space:nowrap}
+  .cats{flex-wrap:wrap;overflow:visible}
+  #q{border-color:transparent}
+  .fabbar{grid-column:1;grid-row:2;position:static;background:var(--band);padding:10px 18px calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));box-shadow:0 -1px 0 #12304a14}
+  #fab{max-width:none;font-size:16px;padding:13px 16px}
+  main.wrap{grid-column:2;grid-row:1/-1;overflow-y:auto;overscroll-behavior:contain;max-width:none;margin:0;padding:calc(10px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) 20px}
+  #list>h2:first-child{margin-top:8px}
+  #list ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));align-items:start}
+  .empty{margin-top:8px}
+  #sheet{align-items:center;padding:12px}form{border-radius:24px;max-height:94vh}
+  .sc{max-width:520px}
+  #toast{left:calc(50% + clamp(304px,37vw,380px)/2);max-width:calc(64vw - 32px)}
+}
+/* Horizontal muy bajo (Duo cerrado o móvil normal girado): todo más compacto */
+@media (orientation:landscape) and (max-height:500px){
+  header{padding-top:calc(12px + env(safe-area-inset-top))}
+  .top svg,.sub{display:none}
+  h1{font-size:26px}
+  .prog{margin-top:10px;padding:10px 12px}.track{margin:6px 0 8px;height:10px}
+  #count{font-size:17px}.money b{font-size:15px}.money{font-size:12px;gap:6px}.money span{white-space:nowrap}
+  .ctl .tabs{gap:2px;padding:3px}.tabs button{font-size:13px;padding:7px 0;min-height:38px}.live{font-size:12px}
+  .hbrow{margin-top:8px}.hb{min-height:36px;padding:6px 12px}
+  .ctl .tabs{margin-top:10px}.ctl .cats{padding-top:8px}
+  .fabbar{padding-top:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  #fab{padding:10px 14px;min-height:42px}
+  form{padding-top:14px;gap:8px}form textarea{min-height:52px}
+}
+/* Si el navegador avisa de una bisagra: panel a un lado, lista al otro */
 @media (horizontal-viewport-segments:2){
-  .wrap{max-width:none}
-  #list ul{grid-template-columns:1fr 1fr;column-gap:calc(env(viewport-segment-left 1 0,24px) - env(viewport-segment-right 0 0,0px) + 32px)}
+  #app{grid-template-columns:env(viewport-segment-width 0 0,50vw) minmax(0,1fr);column-gap:calc(env(viewport-segment-left 1 0,50vw) - env(viewport-segment-right 0 0,50vw))}
   #sheet{justify-content:flex-end;padding:0}
   #sheet form{max-width:env(viewport-segment-width 1 0,560px);border-radius:0;height:100%;max-height:none}
-  .fabbar{padding-left:calc(env(viewport-segment-left 1 0,50vw) + 16px)}
 }
 .eds{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .eds li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px;overflow-wrap:anywhere}
@@ -156,6 +198,7 @@ span.chk{cursor:default}
 
 <!-- ======== APP ======== -->
 <div id="app">
+<aside class="side">
 <header>
   <div class="wrap">
     <div class="top">
@@ -180,7 +223,7 @@ span.chk{cursor:default}
     <div class="hbrow"><button class="hb" id="share" type="button">Compartir lista</button><span class="tag" id="rotag" hidden>Solo lectura</span></div>
   </div>
 </header>
-<main class="wrap">
+<div class="wrap ctl">
   <div class="tabs" role="tablist">
     <button role="tab" data-v="pend" aria-selected="true">Pendiente</button>
     <button role="tab" data-v="done" aria-selected="false">Comprado</button>
@@ -188,6 +231,9 @@ span.chk{cursor:default}
   </div>
   <div class="tools"><input id="q" type="search" placeholder="Buscar en la lista" aria-label="Buscar"></div>
   <div class="cats" id="cats"></div>
+</div>
+</aside>
+<main class="wrap">
   <p id="status"></p>
   <div id="list"></div>
 </main>
