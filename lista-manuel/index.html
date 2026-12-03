@@ -548,10 +548,15 @@ function start(){
     if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
+/* Si hay una versión nueva publicada, la app se actualiza sola al abrirla o al volver a ella */
+const VERSION="8";
+async function buscarVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
+  if(v&&v!==VERSION&&!$("#sheet").classList.contains("open")&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))location.reload()}catch(e){}}
+setTimeout(buscarVersion,3000);
 /* Al volver del menú, plegar o girar: recolocar la pantalla */
 const recolocar=()=>{if(document.body.classList.contains("setup"))return;if(window.scrollY||window.scrollX)window.scrollTo(0,0)};
 window.addEventListener("pageshow",recolocar);window.addEventListener("resize",recolocar);window.addEventListener("orientationchange",()=>setTimeout(recolocar,250));
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){setTimeout(recolocar,60);setLive()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){setTimeout(recolocar,60);setLive();buscarVersion()}});
 window.addEventListener("hashchange",()=>{if(/ver=/.test(location.hash))location.reload()});
 start();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
