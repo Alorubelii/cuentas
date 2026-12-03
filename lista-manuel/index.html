@@ -382,7 +382,7 @@ function start(justCreated){
       prev=Object.fromEntries(items.map(i=>[i.id,i]));
       if(!snap.metadata.fromCache){clearTimeout(timer);setStatus("");synced=true}
       setLive();
-      if(live||snap.size)first=false;render();
+      if(synced||snap.size)first=false;render();
     },err=>{clearTimeout(timer);first=false;console.error(err);
       setStatus(err.code==="permission-denied"?"Sin permiso: revisa las reglas de Firestore.":"No se ha podido cargar la lista.");render()});
   });
