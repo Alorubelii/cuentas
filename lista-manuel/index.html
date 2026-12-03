@@ -352,7 +352,9 @@ $("#list").addEventListener("click",async e=>{
 });
 
 /* ---------- Arranque ---------- */
-let unsub=null;
+let unsub=null,synced=false;
+function setLive(){const on=synced&&navigator.onLine!==false;$("#dot").classList.toggle("on",on);$("#livet").textContent=on?"En directo":(synced?"Sin conexión":"Conectando")}
+window.addEventListener("online",setLive);window.addEventListener("offline",setLive);
 function start(justCreated){
   if(firebaseConfig.apiKey==="PEGAR_AQUI")return showSetup("config");
   const h=hashCode();if(h&&h!==code){code=h;ls.set("lm_lista",code)}
@@ -378,9 +380,8 @@ function start(justCreated){
       });
       items=snap.docs.map(s=>({id:s.id,...s.data()})).filter(i=>i.name);
       prev=Object.fromEntries(items.map(i=>[i.id,i]));
-      const live=!snap.metadata.fromCache;
-      if(live){clearTimeout(timer);setStatus("")}
-      $("#dot").classList.toggle("on",live);$("#livet").textContent=live?"En directo":"Sin conexión";
+      if(!snap.metadata.fromCache){clearTimeout(timer);setStatus("");synced=true}
+      setLive();
       if(live||snap.size)first=false;render();
     },err=>{clearTimeout(timer);first=false;console.error(err);
       setStatus(err.code==="permission-denied"?"Sin permiso: revisa las reglas de Firestore.":"No se ha podido cargar la lista.");render()});
