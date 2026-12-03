@@ -26,7 +26,12 @@
 --acc:#ff7a59;--acc2:light-dark(#e85d3c,#ff9478);--ok:light-dark(#2e8f6f,#5cc9a3);--chip:light-dark(#e6f1f9,#1b3248)}
 :root,:root[data-theme]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;height:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+/* La app ocupa siempre la pantalla exacta y desplaza su contenido por dentro:
+   así el iPhone no la deja descolocada al plegar, girar o volver del menú */
+#app{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+body:not(.setup){overflow:hidden;height:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 h1{font:700 clamp(32px,8vw,46px)/1.05 "Baloo 2",Nunito,sans-serif;margin:0;text-wrap:balance}
 .wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,16px)}
@@ -69,7 +74,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .p1{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc2)}
 .nt{margin:6px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .lk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.it{--g:12px}.lk{gap:8px;margin:10px calc(-44px - var(--g)) 0}.lk a{flex:1 1 auto;justify-content:center;display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px;font-weight:800;color:var(--acc2);background:color-mix(in srgb,var(--acc) 13%,var(--card));border:1.5px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:12px;padding:8px 13px;text-decoration:none;max-width:100%}
+.it{--g:12px}.lk{gap:8px;margin:10px calc(-44px - var(--g)) 0}.it.ro .lk{margin-right:calc(-1 * var(--g))}.lk a{flex:1 1 auto;justify-content:center;display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px;font-weight:800;color:var(--acc2);background:color-mix(in srgb,var(--acc) 13%,var(--card));border:1.5px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:12px;padding:8px 13px;text-decoration:none;max-width:100%}
 .lk a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lk svg{flex:none;width:17px;height:17px}
 .lk a:active{background:color-mix(in srgb,var(--acc) 25%,var(--card))}
 .who{margin-top:8px;font-size:13px;color:var(--ok);font-weight:700}
@@ -82,13 +87,13 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .empty.first h3{font:700 26px/1.15 "Baloo 2",sans-serif;margin:0;text-wrap:balance}
 .empty.first p{margin:0 0 6px;text-wrap:pretty;max-width:40ch}
 .btn.big{font-size:17px;padding:15px 24px;border-radius:16px;box-shadow:0 6px 18px #ff7a5955;width:100%;max-width:340px}
-body.vacia main{padding-bottom:40px}
+body.vacia main.wrap{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 .btn{border:0;border-radius:14px;padding:12px 18px;font-weight:800;cursor:pointer;min-height:44px}
 .pri{background:var(--acc);color:#fff}.sec{background:var(--chip)}
 .danger{background:none;color:var(--acc2)}
 .fabbar{position:fixed;left:0;right:0;bottom:0;padding:14px max(4vw,16px) calc(14px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 65%,transparent);z-index:5}
 #fab{display:block;width:100%;max-width:688px;margin:0 auto;font-size:17px;padding:15px 22px;border-radius:16px;box-shadow:0 6px 18px #ff7a5955}
-main{padding-bottom:110px}
+main.wrap{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
 #sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:9}
 #sheet.open{display:flex}
 form{background:var(--card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:20px max(4vw,18px) calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;display:grid;gap:12px}
@@ -151,7 +156,7 @@ span.chk{cursor:default}
 /* ===== Horizontal: cualquier móvil girado, Duo cerrado o abierto =====
    Panel fijo a la izquierda con resumen y filtros; la lista se desplaza a la derecha */
 @media (orientation:landscape) and (min-width:600px){
-  #app{display:grid;grid-template-columns:clamp(304px,37vw,380px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:100vh;height:100dvh}
+  #app{display:grid;grid-template-columns:clamp(304px,37vw,380px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
   .side{grid-column:1;grid-row:1;overflow-y:auto;overscroll-behavior:contain;background:var(--band);padding-left:env(safe-area-inset-left)}
   header{border-radius:0;padding-bottom:4px}
   .side .wrap{max-width:none;padding:0 18px}
@@ -385,7 +390,7 @@ const ICK='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" s
 const IED='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 function card(i){
   const links=(i.links||[]).filter(u=>/^https:\/\//i.test(u));
-  return `<li class="it${i.bought?" done":""}" data-id="${esc(i.id)}">
+  return `<li class="it${i.bought?" done":""}${ro()?" ro":""}" data-id="${esc(i.id)}">
   ${ro()?`<span class="chk" role="img" aria-pressed="${!!i.bought}" aria-label="${i.bought?"Comprado":"Pendiente"}">${ICK}</span>`:`<button class="chk" type="button" data-act="tog" aria-pressed="${!!i.bought}" aria-label="${i.bought?"Desmarcar":"Marcar como comprado"}: ${esc(i.name)}">${ICK}</button>`}
   <div><div class="nm">${esc(i.name)}${i.qty>1?` <span class="qt">×${esc(i.qty)}</span>`:""}</div>
   <div class="meta"><span class="p p${esc(i.prio)}">${esc(PRIO[i.prio]||"Útil")}</span>${i.price?`<span class="pr">${esc(eur(i.price*(i.qty||1)))}</span>`:""}</div>
@@ -529,6 +534,10 @@ function start(){
     if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
+/* Al volver del menú, plegar o girar: recolocar la pantalla */
+const recolocar=()=>{if(document.body.classList.contains("setup"))return;if(window.scrollY||window.scrollX)window.scrollTo(0,0)};
+window.addEventListener("pageshow",recolocar);window.addEventListener("resize",recolocar);window.addEventListener("orientationchange",()=>setTimeout(recolocar,250));
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){setTimeout(recolocar,60);setLive()}});
 window.addEventListener("hashchange",()=>{if(/ver=/.test(location.hash))location.reload()});
 start();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
