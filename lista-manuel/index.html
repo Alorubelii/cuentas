@@ -314,7 +314,7 @@ function showShare(){
   $("#scopy").onclick=async()=>{try{await navigator.clipboard.writeText(viewLink());toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}};
   $("#sback").onclick=()=>{document.body.className="";render()};
   if($("#sout"))$("#sout").onclick=()=>signOut(auth);
-  if($("#slogin"))$("#slogin").onclick=()=>{ls.set("lm_ver","");if(unsubItems)unsubItems();unsubItems=null;mode="";signOut(auth)};
+  if($("#slogin"))$("#slogin").onclick=()=>{ls.set("lm_vista","");if(unsubItems)unsubItems();unsubItems=null;mode="";signOut(auth)};
   if($("#sadd"))$("#sadd").onclick=async()=>{const e=$("#semail").value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast("Escribe un correo válido");
     try{await updateDoc(doc(db,"listas",listId),{editores:arrayUnion(e)});toast("Añadido: "+e)}catch(err){console.error(err);toast("No se ha podido añadir")}};
@@ -451,20 +451,20 @@ function goUser(u){
       if($("#sc").querySelector("#sback")&&listId===d.id&&mode==="edit"){showShare();return}
       openList(d.id,"edit")}
     else{lista=null;if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";
-      const v=ls.get("lm_ver");if(v)openList(v,"view");else showNoList()}
+      const v=ls.get("lm_vista");if(v)openList(v,"view");else showNoList()}
   },err=>{console.error(err);toast("No se ha podido cargar tu lista")});
 }
 function start(){
   const app=initializeApp(firebaseConfig);
   auth=getAuth(app);db=initializeFirestore(app,{});
   const m=location.hash.match(/ver=([A-Za-z0-9]{20})/);
-  if(m){ls.set("lm_ver",m[1]);history.replaceState(null,"",location.pathname)}
+  if(m){ls.set("lm_vista",m[1]);history.replaceState(null,"",location.pathname)}
   screen(`<h1>La lista de Manuel</h1><p>Cargando…</p>`);
   onAuthStateChanged(auth,async u=>{
     if(unsubMine&&(!u||u.isAnonymous)){unsubMine();unsubMine=null}
     if(u&&!u.isAnonymous)return goUser(u);
-    user=u;const v=ls.get("lm_ver");
-    if(v&&!ls.get("lm_login")){if(!u){try{await signInAnonymously(auth)}catch(e){showLogin()}}else openList(v,"view");return}
+    user=u;const v=ls.get("lm_vista");
+    if(v){if(!u){try{await signInAnonymously(auth)}catch(e){showLogin()}}else openList(v,"view");return}
     if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
