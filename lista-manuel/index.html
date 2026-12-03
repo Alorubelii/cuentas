@@ -141,6 +141,10 @@ span.chk{cursor:default}
   #sheet form{max-width:env(viewport-segment-width 1 0,560px);border-radius:0;height:100%;max-height:none}
   .fabbar{padding-left:calc(env(viewport-segment-left 1 0,50vw) + 16px)}
 }
+.eds{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.eds li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.eds .btn{padding:6px 10px;min-height:36px}
+.sc .tabs button{min-height:40px}
 </style>
 </head>
 <body class="setup">
@@ -217,9 +221,7 @@ span.chk{cursor:default}
 <div id="toast" role="status"><span id="tmsg"></span><button id="tbtn" type="button" hidden>Deshacer</button></div>
 
 <script type="module">
-/* =====================================================================
-   Configuración del proyecto de Firebase «lista-manuel»
-   ===================================================================== */
+/* Configuración del proyecto de Firebase «lista-manuel» */
 const firebaseConfig = {
   apiKey: "AIzaSyB5tRnoh_6Hg2Db6rk92ScF79B3G0bk6XI",
   authDomain: "lista-manuel.firebaseapp.com",
@@ -228,21 +230,21 @@ const firebaseConfig = {
   messagingSenderId: "57609601451",
   appId: "1:57609601451:web:8a3a2ac8150953e98652ee"
 };
-/* ===================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, query, where, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $=s=>document.querySelector(s);
 const CATS=[["hab","Habitación"],["paseo","Paseo y coche"],["bano","Baño e higiene"],["ropa","Ropa"],["comida","Alimentación"],["salud","Salud"],["hosp","Bolsa del hospital"],["otros","Otros"]];
 const CATN=Object.fromEntries(CATS);
 const PRIO={1:"Imprescindible",2:"Útil",3:"Capricho"};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 
-const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-let db=null,col=null,uid=null,me=ls.get("lm_nombre")||"",vcode=ls.get("lm_ver")||"",ecode=ls.get("lm_edit")||"";
-const ro=()=>!ecode;
-let items=[],prev={},first=true,view="pend",cat="all",q="",editId=null,delArm=false,lastDel=null,tTimer=0;
+let auth,db,user=null,me="",mode="",listId="",lista=null,col=null,unsubItems=null,unsubMine=null;
+let items=[],prev={},first=true,synced=false,view="pend",cat="all",q="",editId=null,delArm=false,lastDel=null,tTimer=0,authTab="entrar";
+const ro=()=>mode!=="edit";
+const myEmail=()=>(user&&user.email||"").toLowerCase();
 
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur=n=>n.toLocaleString("es-ES",{style:"currency",currency:"EUR"});
@@ -252,44 +254,72 @@ const who=n=>n&&n===me&&!ro()?"ti":(n||"alguien");
 function normLink(s){s=s.trim();if(!s)return null;if(/^http:\/\//i.test(s))s="https://"+s.slice(7);if(!/^https:\/\//i.test(s))s="https://"+s;try{const u=new URL(s);return u.hostname.includes(".")?u.href:null}catch(e){return null}}
 function setStatus(t){$("#status").textContent=t}
 function toast(msg,undo){$("#tmsg").textContent=msg;$("#tbtn").hidden=!undo;$("#toast").classList.add("on");clearTimeout(tTimer);tTimer=setTimeout(()=>$("#toast").classList.remove("on"),undo?6000:4000)}
-function newCode(p,n){const a=new Uint8Array(n);crypto.getRandomValues(a);return p+Array.from(a,b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("")}
-const base=()=>location.origin+location.pathname;
-const editLink=()=>base()+"#editar="+vcode+"."+ecode, viewLink=()=>base()+"#ver="+vcode;
-const sha=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
-function parseLink(t){const e=String(t).match(/editar=(v-[a-z0-9]{20})\.(e-[a-z0-9]{24})/);if(e)return{v:e[1],e:e[2]};const v=String(t).match(/ver=(v-[a-z0-9]{20})/);return v?{v:v[1],e:""}:null}
-function adopt(l){if(!l)return;if(l.v!==vcode){vcode=l.v;ecode=l.e}else if(l.e)ecode=l.e;ls.set("lm_ver",vcode);ls.set("lm_edit",ecode)}
+const viewLink=()=>location.origin+location.pathname+"#ver="+listId;
+const ERR={"auth/invalid-email":"Ese correo no es válido.","auth/missing-password":"Escribe la contraseña.","auth/weak-password":"La contraseña tiene que tener al menos 6 caracteres.","auth/email-already-in-use":"Ya hay una cuenta con ese correo. Pulsa «Entrar».","auth/invalid-credential":"Correo o contraseña incorrectos.","auth/wrong-password":"Correo o contraseña incorrectos.","auth/user-not-found":"No hay ninguna cuenta con ese correo. Pulsa «Crear cuenta».","auth/too-many-requests":"Demasiados intentos. Espera un poco y vuelve a probar.","auth/network-request-failed":"No hay conexión. Revisa internet."};
+const errMsg=e=>ERR[e&&e.code]||"Algo ha fallado. Prueba otra vez.";
 
-/* ---------- Pantalla inicial ---------- */
+/* ---------- Pantallas ---------- */
 const BTNA='class="btn sec" style="display:block;text-align:center;text-decoration:none;color:var(--ink)"';
-function shareBlock(title,txt,link,msg,id){
-  return `<div class="inv"><h2>${title}</h2><p>${txt}</p><div class="code">${esc(link)}</div>
-    <div class="row"><button class="btn pri" type="button" data-copy="${esc(link)}">Copiar</button>
-    <a ${BTNA} href="https://wa.me/?text=${encodeURIComponent(msg+" "+link)}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;
+function screen(html){document.body.className="setup";$("#sc").innerHTML=html}
+function showLogin(){
+  const crear=authTab==="crear";
+  screen(`<h1>La lista de Manuel</h1>
+    <div class="tabs" style="margin:0"><button type="button" data-t="entrar" aria-selected="${!crear}">Entrar</button><button type="button" data-t="crear" aria-selected="${crear}">Crear cuenta</button></div>
+    <p>${crear?"Crea tu cuenta para hacer tu lista o para entrar en la de tu pareja.":"Entra con tu correo y tu contraseña."}</p>
+    ${crear?`<input id="an" maxlength="30" placeholder="Tu nombre" autocomplete="name">`:""}
+    <input id="ae" type="email" placeholder="Tu correo" autocomplete="email" inputmode="email">
+    <input id="ap" type="password" placeholder="Contraseña${crear?" (mínimo 6 caracteres)":""}" autocomplete="${crear?"new-password":"current-password"}">
+    <p id="aerr" style="color:var(--acc2);font-weight:700;margin:0" hidden></p>
+    <button class="btn pri" id="ago" type="button">${crear?"Crear cuenta":"Entrar"}</button>
+    ${crear?"":`<button class="btn danger" id="aforgot" type="button" style="justify-self:center">He olvidado la contraseña</button>`}
+    <p style="font-size:14px">¿Solo quieres ver una lista? Abre el enlace que te han mandado y la verás sin cuenta.</p>`);
+  $("#sc").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{authTab=b.dataset.t;showLogin()});
+  const err=t=>{$("#aerr").textContent=t;$("#aerr").hidden=!t};
+  $("#ago").onclick=async()=>{
+    const email=$("#ae").value.trim(),pass=$("#ap").value;err("");
+    if(crear&&!$("#an").value.trim())return err("Escribe tu nombre.");
+    $("#ago").disabled=true;
+    try{
+      if(crear){const c=await createUserWithEmailAndPassword(auth,email,pass);await updateProfile(c.user,{displayName:$("#an").value.trim()});me=$("#an").value.trim();goUser(c.user)}
+      else await signInWithEmailAndPassword(auth,email,pass);
+    }catch(e){console.error(e);err(errMsg(e));$("#ago").disabled=false}
+  };
+  if(!crear)$("#aforgot").onclick=async()=>{const email=$("#ae").value.trim();if(!email)return err("Escribe tu correo arriba y vuelve a pulsar.");
+    try{await sendPasswordResetEmail(auth,email);err("");toast("Te hemos mandado un correo para cambiar la contraseña")}catch(e){err(errMsg(e))}};
 }
-function showSetup(step){
-  document.body.className="setup";const S=$("#sc");
-  if(step==="nombre"){
-    S.innerHTML=`<h1>La lista de Manuel</h1><p>¿Cómo te llamas? Así se verá quién ha comprado cada cosa.</p>
-      <input id="sn" maxlength="30" placeholder="Tu nombre" value="${esc(me)}"><button class="btn pri" id="sok" type="button">Continuar</button>`;
-    $("#sok").onclick=()=>{const v=$("#sn").value.trim();if(!v)return;me=v;ls.set("lm_nombre",v);start()};
-  } else if(step==="lista"){
-    S.innerHTML=`<h1>La lista de Manuel</h1><p>Si eres el primero, pon tu nombre y crea la lista. Si te han mandado un enlace, ábrelo o pégalo aquí.</p>
-      <input id="sn" maxlength="30" placeholder="Tu nombre" value="${esc(me)}">
-      <button class="btn pri" id="screate" type="button">Crear nuestra lista</button><div class="or">o</div>
-      <input id="slink" placeholder="Pega el enlace que te han enviado"><button class="btn sec" id="sjoin" type="button">Abrir la lista</button>`;
-    $("#screate").onclick=()=>{const v=$("#sn").value.trim();if(!v){toast("Pon tu nombre");return}me=v;ls.set("lm_nombre",v);
-      vcode=newCode("v-",20);ecode=newCode("e-",24);ls.set("lm_ver",vcode);ls.set("lm_edit",ecode);start(true)};
-    $("#sjoin").onclick=()=>{const l=parseLink($("#slink").value);if(!l){toast("Ese enlace no parece de la lista");return}adopt(l);start()};
-  } else if(step==="config"){
-    S.innerHTML=`<h1>Falta un paso</h1><p>Pega la configuración de Firebase al principio del código (busca PEGAR_AQUI) y vuelve a subir el archivo.</p>`;
-  } else if(step==="invitar"){
-    S.innerHTML=`<h1>Compartir lista</h1>`
-      +(ro()?"":shareBlock("Para tu pareja","Podrá añadir cosas y marcarlas como compradas. Mándaselo solo a ella.",editLink(),"Nuestra lista de cosas para Manuel:","e"))
-      +shareBlock("Para familia y amigos","Solo pueden ver la lista y lo que ya está comprado. No pueden cambiar nada.",viewLink(),"La lista de cosas para Manuel:","v")
-      +`<button class="btn sec" id="sback" type="button">Ir a la lista</button>`;
-    S.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}});
-    $("#sback").onclick=()=>{document.body.className="";render()};
-  }
+function showNoList(){
+  screen(`<h1>Hola, ${esc(me)}</h1>
+    <p>Todavía no tienes ninguna lista.</p>
+    <button class="btn pri" id="ncreate" type="button">Crear mi lista</button>
+    <div class="inv"><h2>¿Tu pareja ya ha creado la lista?</h2><p>Pídele que te añada con este correo. En cuanto lo haga, la lista aparecerá aquí sola.</p><div class="code">${esc(myEmail())}</div></div>
+    <button class="btn sec" id="nout" type="button">Cerrar sesión</button>`);
+  $("#ncreate").onclick=async()=>{$("#ncreate").disabled=true;
+    try{await addDoc(collection(db,"listas"),{owner:user.uid,editores:[myEmail()],creado:Date.now()})}catch(e){console.error(e);toast("No se ha podido crear la lista");$("#ncreate").disabled=false}};
+  $("#nout").onclick=()=>signOut(auth);
+}
+function showShare(){
+  const owner=lista&&lista.owner===user?.uid;
+  const eds=(lista&&lista.editores)||[];
+  screen(`<h1>Compartir lista</h1>`
+    +(ro()?"":`<div class="inv"><h2>Pueden editar</h2><p>Estas personas entran con su cuenta y pueden añadir cosas y marcarlas como compradas.</p>
+      <ul class="eds">${eds.map(e=>`<li><span>${esc(e)}${e===myEmail()?" (tú)":""}</span>${owner&&e!==myEmail()?`<button type="button" class="btn danger" data-rm="${esc(e)}">Quitar</button>`:""}</li>`).join("")}</ul>
+      ${owner?`<input id="semail" type="email" inputmode="email" placeholder="Correo de tu pareja"><button class="btn pri" id="sadd" type="button">Añadir</button>
+      <p style="font-size:14px">Después, que abra la app y cree su cuenta con ese mismo correo.</p>`:""}</div>`)
+    +`<div class="inv"><h2>Solo pueden ver</h2><p>Para la familia y los amigos: con este enlace ven la lista y lo que ya está comprado, sin cuenta y sin poder cambiar nada.</p>
+      <div class="code">${esc(viewLink())}</div>
+      <div class="row"><button class="btn pri" type="button" id="scopy">Copiar</button>
+      <a ${BTNA} href="https://wa.me/?text=${encodeURIComponent("La lista de cosas para Manuel: "+viewLink())}" target="_blank" rel="noopener">WhatsApp</a></div></div>
+    <button class="btn sec" id="sback" type="button">Volver a la lista</button>
+    ${ro()?`<button class="btn danger" id="slogin" type="button">Entrar con mi cuenta</button>`:`<button class="btn danger" id="sout" type="button">Cerrar sesión (${esc(myEmail())})</button>`}`);
+  $("#scopy").onclick=async()=>{try{await navigator.clipboard.writeText(viewLink());toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}};
+  $("#sback").onclick=()=>{document.body.className="";render()};
+  if($("#sout"))$("#sout").onclick=()=>signOut(auth);
+  if($("#slogin"))$("#slogin").onclick=()=>{ls.set("lm_ver","");if(unsubItems)unsubItems();unsubItems=null;mode="";signOut(auth)};
+  if($("#sadd"))$("#sadd").onclick=async()=>{const e=$("#semail").value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast("Escribe un correo válido");
+    try{await updateDoc(doc(db,"listas",listId),{editores:arrayUnion(e)});toast("Añadido: "+e)}catch(err){console.error(err);toast("No se ha podido añadir")}};
+  $("#sc").querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
+    try{await updateDoc(doc(db,"listas",listId),{editores:arrayRemove(b.dataset.rm)});toast("Quitado: "+b.dataset.rm)}catch(e){toast("No se ha podido quitar")}});
 }
 
 /* ---------- Lista ---------- */
@@ -307,14 +337,14 @@ function card(i){
   ${ro()?"<span></span>":`<button class="ed" type="button" data-act="edit" aria-label="Editar ${esc(i.name)}">${IED}</button>`}</li>`;
 }
 function render(){
-  $("#fabbar").hidden=ro();$("#share").textContent="Compartir lista";$("#rotag").hidden=!ro();
+  $("#fabbar").hidden=ro();$("#rotag").hidden=!ro();
   const tot=items.length,done=items.filter(i=>i.bought).length;
   $("#count").textContent=tot?`${done} de ${tot} comprado${done===1?"":"s"}`:(first?"Cargando…":"Lista vacía");
   $("#bar").style.width=tot?(done/tot*100)+"%":"0%";
   const sum=f=>items.filter(f).reduce((a,i)=>a+(i.price||0)*(i.qty||1),0);
   $("#spent").textContent=eur(sum(i=>i.bought));$("#left").textContent=eur(sum(i=>!i.bought));
   const n={pend:tot-done,done,all:tot},lab={pend:"Pendiente",done:"Comprado",all:"Todo"};
-  document.querySelectorAll(".tabs button").forEach(b=>{b.textContent=`${lab[b.dataset.v]} (${n[b.dataset.v]})`;b.setAttribute("aria-selected",b.dataset.v===view)});
+  document.querySelectorAll("#app .tabs button").forEach(b=>{b.textContent=`${lab[b.dataset.v]} (${n[b.dataset.v]})`;b.setAttribute("aria-selected",b.dataset.v===view)});
   const present=CATS.filter(([k])=>items.some(i=>i.cat===k));
   if(cat!=="all"&&!present.some(([k])=>k===cat))cat="all";
   $("#cats").innerHTML=present.length>1?[["all","Todas"],...present].map(([k,l])=>`<button type="button" data-c="${k}" aria-pressed="${k===cat}">${esc(l)}</button>`).join(""):"";
@@ -324,14 +354,13 @@ function render(){
   const L=$("#list");
   if(first){L.innerHTML="";return}
   if(!tot){L.innerHTML=`<div class="empty"><p>${ro()?"Todavía no hay nada en la lista.":"Todavía no hay nada. Pulsa «Añadir algo para Manuel» para empezar."}</p></div>`;return}
-  if(!list.length){L.innerHTML=`<div class="empty"><p>${q?"Nada coincide con la búsqueda.":view==="pend"?"¡No falta nada! Todo listo para Manuel.":"Aún no habéis marcado nada como comprado."}</p></div>`;return}
+  if(!list.length){L.innerHTML=`<div class="empty"><p>${q?"Nada coincide con la búsqueda.":view==="pend"?"¡No falta nada! Todo listo para Manuel.":"Aún no hay nada marcado como comprado."}</p></div>`;return}
   if(cat==="all"&&view!=="done"){
     L.innerHTML=CATS.map(([k,l])=>{const g=list.filter(i=>i.cat===k);return g.length?`<h2>${esc(l)}</h2><ul>${g.map(card).join("")}</ul>`:""}).join("")
       +(()=>{const g=list.filter(i=>!CATN[i.cat]);return g.length?`<h2>Otros</h2><ul>${g.map(card).join("")}</ul>`:""})();
   } else L.innerHTML=`<ul style="margin-top:14px">${list.map(card).join("")}</ul>`;
 }
-function fail(e){if(ro())return;console.error(e);toast(e&&e.code==="permission-denied"?"Sin permiso: revisa las reglas de Firebase":"No se ha podido guardar. Prueba otra vez")}
-
+function fail(e){console.error(e);if(ro())return;toast(e&&e.code==="permission-denied"?"No tienes permiso para cambiar esta lista":"No se ha podido guardar. Prueba otra vez")}
 async function toggle(id){
   const i=items.find(x=>x.id===id);if(!i)return;const b=!i.bought;
   try{await updateDoc(doc(col,id),{bought:b,boughtBy:b?me:null,boughtAt:b?Date.now():null});if(b)toast(`«${i.name}» marcado como comprado`)}catch(e){fail(e)}
@@ -353,7 +382,7 @@ $("#fcancel").addEventListener("click",closeForm);
 $("#sheet").addEventListener("click",e=>{if(e.target.id==="sheet")closeForm()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeForm()});
 $("#f").addEventListener("submit",async e=>{
-  e.preventDefault();if(!col)return;
+  e.preventDefault();if(!col||ro())return;
   const name=$("#fn").value.trim();if(!name)return;
   const raw=$("#fp").value.replace(/[^\d,.]/g,"").replace(/\.(?=\d{3}\b)/g,"").replace(",",".");
   const price=raw?Math.round(parseFloat(raw)*100)/100:null;
@@ -381,60 +410,65 @@ $("#tbtn").addEventListener("click",async()=>{
 
 /* ---------- Eventos ---------- */
 $("#fab").addEventListener("click",()=>openForm());
-$("#share").addEventListener("click",()=>showSetup("invitar"));
-document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){view=b.dataset.v;render()}});
+$("#share").addEventListener("click",showShare);
+document.querySelector("#app .tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){view=b.dataset.v;render()}});
 $("#cats").addEventListener("click",e=>{const b=e.target.closest("button");if(b){cat=b.dataset.c;render()}});
 $("#q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();render()});
-$("#list").addEventListener("click",async e=>{
-  const b=e.target.closest("[data-act]");if(!b||!col)return;
+$("#list").addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b||!col||ro())return;
   const id=b.closest(".it").dataset.id;
   if(b.dataset.act==="tog")toggle(id);else openForm(id);
 });
 
-/* ---------- Arranque ---------- */
-let unsub=null,synced=false;
+/* ---------- Conexión ---------- */
 function setLive(){const on=synced&&navigator.onLine!==false;$("#dot").classList.toggle("on",on);$("#livet").textContent=on?"En directo":(synced?"Sin conexión":"Conectando")}
 window.addEventListener("online",setLive);window.addEventListener("offline",setLive);
-async function start(justCreated){
-  if(firebaseConfig.apiKey==="PEGAR_AQUI")return showSetup("config");
-  const l=parseLink(location.hash);if(l)adopt(l);
-  if(!vcode)return showSetup("lista");
-  if(!ro()&&!me)return showSetup("nombre");
-  if(l)history.replaceState(null,"",location.pathname);
-  document.body.className="";render();
-  if(justCreated)showSetup("invitar");
-  if(unsub)return;
-  const app=initializeApp(firebaseConfig);
-  db=initializeFirestore(app,{});
+
+function openList(id,m){
+  if(listId===id&&mode===m&&unsubItems){document.body.className===""||$("#sc").querySelector("#sback")||(document.body.className="");render();return}
+  if(unsubItems)unsubItems();
+  listId=id;mode=m;items=[];prev={};first=true;synced=false;
+  document.body.className="";render();setLive();
+  col=collection(db,"listas",id,"items");
   const timer=setTimeout(()=>{if(!synced){setStatus("No consigo conectar. Revisa la conexión: se actualizará sola en cuanto vuelva.");first=false;render()}},10000);
-  const auth=getAuth(app);
-  signInAnonymously(auth).catch(e=>{console.error(e);setStatus("No se ha podido entrar. Revisa la conexión.")});
+  unsubItems=onSnapshot(col,{includeMetadataChanges:true},snap=>{
+    if(!first)snap.docChanges().forEach(ch=>{
+      const d=ch.doc.data();
+      if(ch.type==="modified"&&d.bought&&!(prev[ch.doc.id]||{}).bought&&d.boughtBy&&d.boughtBy!==me)toast(`${d.boughtBy} ha comprado «${d.name}»`);
+      if(ch.type==="added"&&d.addedBy&&d.addedBy!==me&&Date.now()-(d.createdAt||0)<60000)toast(`${d.addedBy} ha añadido «${d.name}»`);
+    });
+    items=snap.docs.map(s=>({id:s.id,...s.data()})).filter(i=>i.name);
+    prev=Object.fromEntries(items.map(i=>[i.id,i]));
+    if(!snap.metadata.fromCache){clearTimeout(timer);setStatus("");synced=true}
+    setLive();if(synced||snap.size)first=false;render();
+  },err=>{clearTimeout(timer);first=false;console.error(err);setStatus("No se puede abrir esta lista. Pide que te manden el enlace otra vez.");render()});
+}
+function goUser(u){
+  user=u;me=u.displayName||me||(u.email||"").split("@")[0];
+  if(unsubMine)return;
+  unsubMine=onSnapshot(query(collection(db,"listas"),where("editores","array-contains",myEmail())),snap=>{
+    if(snap.size){const d=snap.docs.sort((a,b)=>(a.data().creado||0)-(b.data().creado||0))[0];lista=d.data();
+      if($("#sc").querySelector("#sback")&&listId===d.id&&mode==="edit"){showShare();return}
+      openList(d.id,"edit")}
+    else{lista=null;if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";
+      const v=ls.get("lm_ver");if(v)openList(v,"view");else showNoList()}
+  },err=>{console.error(err);toast("No se ha podido cargar tu lista")});
+}
+function start(){
+  const app=initializeApp(firebaseConfig);
+  auth=getAuth(app);db=initializeFirestore(app,{});
+  const m=location.hash.match(/ver=([A-Za-z0-9]{20})/);
+  if(m){ls.set("lm_ver",m[1]);history.replaceState(null,"",location.pathname)}
+  screen(`<h1>La lista de Manuel</h1><p>Cargando…</p>`);
   onAuthStateChanged(auth,async u=>{
-    if(!u||unsub)return;
-    uid=u.uid;
-    col=collection(db,"listas",vcode,"items");
-    if(ecode){
-      try{
-        if(justCreated)await setDoc(doc(db,"listas",vcode),{h:await sha(ecode),creado:Date.now()});
-        await setDoc(doc(db,"listas",vcode,"editores",uid),{clave:ecode});
-      }catch(e){console.error(e);ecode="";ls.set("lm_edit","");toast("Ese enlace solo permite ver la lista");render()}
-    }
-    unsub=onSnapshot(col,{includeMetadataChanges:true},snap=>{
-      if(!first)snap.docChanges().forEach(ch=>{
-        const d=ch.doc.data();
-        if(ch.type==="modified"&&d.bought&&!(prev[ch.doc.id]||{}).bought&&d.boughtBy&&d.boughtBy!==me)toast(`${d.boughtBy} ha comprado «${d.name}»`);
-        if(ch.type==="added"&&d.addedBy&&d.addedBy!==me&&Date.now()-(d.createdAt||0)<60000)toast(`${d.addedBy} ha añadido «${d.name}»`);
-      });
-      items=snap.docs.map(s=>({id:s.id,...s.data()})).filter(i=>i.name);
-      prev=Object.fromEntries(items.map(i=>[i.id,i]));
-      if(!snap.metadata.fromCache){clearTimeout(timer);setStatus("");synced=true}
-      setLive();
-      if(synced||snap.size)first=false;render();
-    },err=>{clearTimeout(timer);first=false;console.error(err);
-      setStatus(err.code==="permission-denied"?"No se puede abrir esta lista. Pide que te manden el enlace otra vez.":"No se ha podido cargar la lista.");render()});
+    if(unsubMine&&(!u||u.isAnonymous)){unsubMine();unsubMine=null}
+    if(u&&!u.isAnonymous)return goUser(u);
+    user=u;const v=ls.get("lm_ver");
+    if(v&&!ls.get("lm_login")){if(!u){try{await signInAnonymously(auth)}catch(e){showLogin()}}else openList(v,"view");return}
+    if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
-window.addEventListener("hashchange",()=>{const l=parseLink(location.hash);if(l&&(l.v!==vcode||(l.e&&l.e!==ecode))){adopt(l);location.reload()}});
+window.addEventListener("hashchange",()=>{if(/ver=/.test(location.hash))location.reload()});
 start();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 </script>
