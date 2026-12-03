@@ -197,7 +197,7 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $=s=>document.querySelector(s);
 const CATS=[["hab","Habitación"],["paseo","Paseo y coche"],["bano","Baño e higiene"],["ropa","Ropa"],["comida","Alimentación"],["salud","Salud"],["hosp","Bolsa del hospital"],["otros","Otros"]];
@@ -365,8 +365,8 @@ function start(justCreated){
   if(justCreated)showSetup("invitar");
   if(unsub)return;
   const app=initializeApp(firebaseConfig);
-  db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
-  const timer=setTimeout(()=>{if(first)setStatus("No consigo conectar. Revisa la conexión: se actualizará sola en cuanto vuelva.")},10000);
+  db=initializeFirestore(app,{});
+  const timer=setTimeout(()=>{if(!synced){setStatus("No consigo conectar. Revisa la conexión: se actualizará sola en cuanto vuelva.");first=false;render()}},10000);
   const auth=getAuth(app);
   signInAnonymously(auth).catch(e=>{console.error(e);setStatus("Activa el inicio de sesión Anónimo en Firebase (Authentication).")});
   onAuthStateChanged(auth,u=>{
