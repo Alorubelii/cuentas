@@ -1,11 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Solo se puede entrar en una lista conociendo su código (va en el enlace).
-    // No se pueden listar las listas existentes.
-    match /listas/{lista}/items/{item} {
-      allow read, write: if request.auth != null
-                         && lista.matches('manuel-[a-z0-9]{18}');
+    match /listas/{lista} {
+      allow create: if request.auth != null && lista.matches('v-[a-z0-9]{20}') && request.resource.data.keys().hasOnly(['h', 'creado']) && request.resource.data.h.matches('[0-9a-f]{64}');
+      match /editores/{uid} {
+        allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.keys().hasOnly(['clave']) && hashing.sha256(request.resource.data.clave).toHexString().lower() == get(/databases/$(database)/documents/listas/$(lista)).data.h;
+      }
+      match /items/{item} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && exists(/databases/$(database)/documents/listas/$(lista)/editores/$(request.auth.uid));
+      }
     }
   }
 }

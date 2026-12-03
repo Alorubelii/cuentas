@@ -109,6 +109,38 @@ body.nosetup #setup{display:none}body.setup #setup{display:flex}body.setup #app{
 .sc input{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font-size:16px;min-height:44px;width:100%}
 .or{text-align:center;color:var(--mute);font-size:14px}
 .code{font:700 14px/1.4 ui-monospace,monospace;background:var(--chip);border-radius:12px;padding:12px;overflow-wrap:anywhere;user-select:all}
+
+.hbrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.hbrow .hb{margin-top:0}
+.tag{font-size:13px;font-weight:800;background:var(--card);color:var(--mute);padding:6px 10px;border-radius:99px}
+span.chk{cursor:default}
+.inv{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+.inv h2{margin:0;color:var(--ink);font-size:17px}.inv p{font-size:14px}
+.inv .row .btn{width:100%}
+[hidden]{display:none!important}
+/* Móviles pequeños o plegable cerrado */
+@media (max-width:360px){
+  .tabs button{font-size:13px;padding:8px 2px}.top svg{width:56px;height:56px}
+  .money b{font-size:15px}.it{gap:10px;padding:12px}.sc{padding:20px}
+}
+/* Plegable abierto, tablets y pantallas anchas */
+@media (min-width:700px){
+  .wrap{max-width:1040px}
+  #list ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
+  .prog{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px 28px;align-items:center}
+  .prog .pl{grid-column:1/-1}.prog .track{margin:0}
+  #fab{max-width:420px}
+  #sheet{align-items:center;padding:24px}
+  form{border-radius:24px;max-height:88vh}
+  .sc{max-width:520px}
+}
+/* Plegable abierto con la bisagra en medio: nada queda partido */
+@media (horizontal-viewport-segments:2){
+  .wrap{max-width:none}
+  #list ul{grid-template-columns:1fr 1fr;column-gap:calc(env(viewport-segment-left 1 0,24px) - env(viewport-segment-right 0 0,0px) + 32px)}
+  #sheet{justify-content:flex-end;padding:0}
+  #sheet form{max-width:env(viewport-segment-width 1 0,560px);border-radius:0;height:100%;max-height:none}
+  .fabbar{padding-left:calc(env(viewport-segment-left 1 0,50vw) + 16px)}
+}
 </style>
 </head>
 <body class="setup">
@@ -125,7 +157,7 @@ body.nosetup #setup{display:none}body.setup #setup{display:flex}body.setup #app{
     <div class="top">
       <div>
         <h1>La lista de Manuel</h1>
-        <p class="sub">Todo lo que necesitamos para su llegada, a la vista de los dos</p>
+        <p class="sub">Todo lo que necesitamos para su llegada</p>
       </div>
       <svg viewBox="0 0 80 80" aria-hidden="true">
         <path d="M6 14 Q40 4 74 14" fill="none" stroke="#12304a" stroke-opacity=".35" stroke-width="1.5"/>
@@ -141,7 +173,7 @@ body.nosetup #setup{display:none}body.setup #setup{display:flex}body.setup #app{
       <div class="track"><div id="bar"></div></div>
       <div class="money"><span>Gastado<b id="spent">0,00 €</b></span><span>Falta por comprar<b id="left">0,00 €</b></span></div>
     </div>
-    <button class="hb" id="share" type="button">Invitar a la otra persona</button>
+    <div class="hbrow"><button class="hb" id="share" type="button">Compartir lista</button><span class="tag" id="rotag" hidden>Solo lectura</span></div>
   </div>
 </header>
 <main class="wrap">
@@ -206,47 +238,56 @@ const $=s=>document.querySelector(s);
 const CATS=[["hab","Habitación"],["paseo","Paseo y coche"],["bano","Baño e higiene"],["ropa","Ropa"],["comida","Alimentación"],["salud","Salud"],["hosp","Bolsa del hospital"],["otros","Otros"]];
 const CATN=Object.fromEntries(CATS);
 const PRIO={1:"Imprescindible",2:"Útil",3:"Capricho"};
-const BASIC=[["Cuna o minicuna","hab",1,1],["Colchón y sábanas ajustables","hab",1,1],["Cambiador","hab",2,1],["Vigilabebés","hab",2,1],["Silla de coche (grupo 0+)","paseo",1,1],["Carrito","paseo",1,1],["Mochila portabebés","paseo",2,1],["Bañera","bano",1,1],["Pañales talla 1","bano",1,2],["Toallitas","bano",1,4],["Crema para el culito","bano",1,1],["Bodies 0-3 meses","ropa",1,6],["Pijamas 0-3 meses","ropa",1,4],["Gorritos y calcetines","ropa",2,1],["Biberones","comida",2,2],["Baberos","comida",2,4],["Termómetro","salud",1,1],["Aspirador nasal","salud",1,1],["Suero fisiológico monodosis","salud",1,1],["Muselinas","otros",1,4],["Ropa para salir del hospital","hosp",1,1],["Bolsa del hospital","hosp",1,1]];
 
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-let db=null,col=null,me=ls.get("lm_nombre")||"",code=ls.get("lm_lista")||"";
+let db=null,col=null,uid=null,me=ls.get("lm_nombre")||"",vcode=ls.get("lm_ver")||"",ecode=ls.get("lm_edit")||"";
+const ro=()=>!ecode;
 let items=[],prev={},first=true,view="pend",cat="all",q="",editId=null,delArm=false,lastDel=null,tTimer=0;
 
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur=n=>n.toLocaleString("es-ES",{style:"currency",currency:"EUR"});
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return "enlace"}};
 const fdate=t=>t?new Date(t).toLocaleDateString("es-ES",{day:"numeric",month:"short"}):"";
-const who=n=>n&&n===me?"ti":(n||"alguien");
+const who=n=>n&&n===me&&!ro()?"ti":(n||"alguien");
 function normLink(s){s=s.trim();if(!s)return null;if(/^http:\/\//i.test(s))s="https://"+s.slice(7);if(!/^https:\/\//i.test(s))s="https://"+s;try{const u=new URL(s);return u.hostname.includes(".")?u.href:null}catch(e){return null}}
 function setStatus(t){$("#status").textContent=t}
 function toast(msg,undo){$("#tmsg").textContent=msg;$("#tbtn").hidden=!undo;$("#toast").classList.add("on");clearTimeout(tTimer);tTimer=setTimeout(()=>$("#toast").classList.remove("on"),undo?6000:4000)}
-function newCode(){const a=new Uint8Array(18);crypto.getRandomValues(a);return "manuel-"+Array.from(a,b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("")}
-const shareLink=()=>location.origin+location.pathname+"#lista="+code;
+function newCode(p,n){const a=new Uint8Array(n);crypto.getRandomValues(a);return p+Array.from(a,b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("")}
+const base=()=>location.origin+location.pathname;
+const editLink=()=>base()+"#editar="+vcode+"."+ecode, viewLink=()=>base()+"#ver="+vcode;
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+function parseLink(t){const e=String(t).match(/editar=(v-[a-z0-9]{20})\.(e-[a-z0-9]{24})/);if(e)return{v:e[1],e:e[2]};const v=String(t).match(/ver=(v-[a-z0-9]{20})/);return v?{v:v[1],e:""}:null}
+function adopt(l){if(!l)return;if(l.v!==vcode){vcode=l.v;ecode=l.e}else if(l.e)ecode=l.e;ls.set("lm_ver",vcode);ls.set("lm_edit",ecode)}
 
 /* ---------- Pantalla inicial ---------- */
-function hashCode(){const m=location.hash.match(/lista=([a-z0-9-]{20,60})/);return m?m[1]:""}
+const BTNA='class="btn sec" style="display:block;text-align:center;text-decoration:none;color:var(--ink)"';
+function shareBlock(title,txt,link,msg,id){
+  return `<div class="inv"><h2>${title}</h2><p>${txt}</p><div class="code">${esc(link)}</div>
+    <div class="row"><button class="btn pri" type="button" data-copy="${esc(link)}">Copiar</button>
+    <a ${BTNA} href="https://wa.me/?text=${encodeURIComponent(msg+" "+link)}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;
+}
 function showSetup(step){
   document.body.className="setup";const S=$("#sc");
   if(step==="nombre"){
-    S.innerHTML=`<h1>La lista de Manuel</h1><p>¿Cómo te llamas? Así el otro verá quién ha comprado cada cosa.</p>
+    S.innerHTML=`<h1>La lista de Manuel</h1><p>¿Cómo te llamas? Así se verá quién ha comprado cada cosa.</p>
       <input id="sn" maxlength="30" placeholder="Tu nombre" value="${esc(me)}"><button class="btn pri" id="sok" type="button">Continuar</button>`;
     $("#sok").onclick=()=>{const v=$("#sn").value.trim();if(!v)return;me=v;ls.set("lm_nombre",v);start()};
   } else if(step==="lista"){
-    S.innerHTML=`<h1>Hola, ${esc(me)}</h1><p>Si eres el primero, crea la lista. Si te han mandado un enlace, ábrelo o pégalo aquí.</p>
+    S.innerHTML=`<h1>La lista de Manuel</h1><p>Si eres el primero, pon tu nombre y crea la lista. Si te han mandado un enlace, ábrelo o pégalo aquí.</p>
+      <input id="sn" maxlength="30" placeholder="Tu nombre" value="${esc(me)}">
       <button class="btn pri" id="screate" type="button">Crear nuestra lista</button><div class="or">o</div>
-      <input id="slink" placeholder="Pega el enlace que te han enviado"><button class="btn sec" id="sjoin" type="button">Unirme</button>`;
-    $("#screate").onclick=()=>{code=newCode();ls.set("lm_lista",code);start(true)};
-    $("#sjoin").onclick=()=>{const m=$("#slink").value.match(/(manuel-[a-z0-9]{18})/);if(!m){toast("Ese enlace no parece de la lista");return}code=m[1];ls.set("lm_lista",code);start()};
+      <input id="slink" placeholder="Pega el enlace que te han enviado"><button class="btn sec" id="sjoin" type="button">Abrir la lista</button>`;
+    $("#screate").onclick=()=>{const v=$("#sn").value.trim();if(!v){toast("Pon tu nombre");return}me=v;ls.set("lm_nombre",v);
+      vcode=newCode("v-",20);ecode=newCode("e-",24);ls.set("lm_ver",vcode);ls.set("lm_edit",ecode);start(true)};
+    $("#sjoin").onclick=()=>{const l=parseLink($("#slink").value);if(!l){toast("Ese enlace no parece de la lista");return}adopt(l);start()};
   } else if(step==="config"){
     S.innerHTML=`<h1>Falta un paso</h1><p>Pega la configuración de Firebase al principio del código (busca PEGAR_AQUI) y vuelve a subir el archivo.</p>`;
   } else if(step==="invitar"){
-    const link=shareLink();
-    S.innerHTML=`<h1>Invita a la otra persona</h1><p>Mándale este enlace. Al abrirlo entrará directamente en vuestra lista. Guardadlo solo entre vosotros: quien lo tenga puede ver y editar la lista.</p>
-      <div class="code">${esc(link)}</div>
-      <button class="btn pri" id="scopy" type="button">Copiar enlace</button>
-      <a class="btn sec" style="text-align:center;text-decoration:none;color:var(--ink)" href="https://wa.me/?text=${encodeURIComponent("Nuestra lista de cosas para Manuel: "+link)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
-      <button class="btn sec" id="sback" type="button">Ir a la lista</button>`;
-    $("#scopy").onclick=async()=>{try{await navigator.clipboard.writeText(link);toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}};
+    S.innerHTML=`<h1>Compartir lista</h1>`
+      +(ro()?"":shareBlock("Para tu pareja","Podrá añadir cosas y marcarlas como compradas. Mándaselo solo a ella.",editLink(),"Nuestra lista de cosas para Manuel:","e"))
+      +shareBlock("Para familia y amigos","Solo pueden ver la lista y lo que ya está comprado. No pueden cambiar nada.",viewLink(),"La lista de cosas para Manuel:","v")
+      +`<button class="btn sec" id="sback" type="button">Ir a la lista</button>`;
+    S.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}});
     $("#sback").onclick=()=>{document.body.className="";render()};
   }
 }
@@ -257,15 +298,16 @@ const IED='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 function card(i){
   const links=(i.links||[]).filter(u=>/^https:\/\//i.test(u));
   return `<li class="it${i.bought?" done":""}" data-id="${esc(i.id)}">
-  <button class="chk" type="button" data-act="tog" aria-pressed="${!!i.bought}" aria-label="${i.bought?"Desmarcar":"Marcar como comprado"}: ${esc(i.name)}">${ICK}</button>
+  ${ro()?`<span class="chk" role="img" aria-pressed="${!!i.bought}" aria-label="${i.bought?"Comprado":"Pendiente"}">${ICK}</span>`:`<button class="chk" type="button" data-act="tog" aria-pressed="${!!i.bought}" aria-label="${i.bought?"Desmarcar":"Marcar como comprado"}: ${esc(i.name)}">${ICK}</button>`}
   <div><div class="nm">${esc(i.name)}${i.qty>1?` <span class="qt">×${esc(i.qty)}</span>`:""}</div>
   <div class="meta"><span class="p p${esc(i.prio)}">${esc(PRIO[i.prio]||"Útil")}</span>${i.price?`<span class="pr">${esc(eur(i.price*(i.qty||1)))}</span>`:""}</div>
   ${i.note?`<p class="nt">${esc(i.note)}</p>`:""}
   ${links.length?`<div class="lk">${links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join("")}</div>`:""}
   ${i.bought?`<div class="who">Comprado por ${esc(who(i.boughtBy))}${i.boughtAt?" · "+esc(fdate(i.boughtAt)):""}</div>`:""}</div>
-  <button class="ed" type="button" data-act="edit" aria-label="Editar ${esc(i.name)}">${IED}</button></li>`;
+  ${ro()?"<span></span>":`<button class="ed" type="button" data-act="edit" aria-label="Editar ${esc(i.name)}">${IED}</button>`}</li>`;
 }
 function render(){
+  $("#fabbar").hidden=ro();$("#share").textContent="Compartir lista";$("#rotag").hidden=!ro();
   const tot=items.length,done=items.filter(i=>i.bought).length;
   $("#count").textContent=tot?`${done} de ${tot} comprado${done===1?"":"s"}`:(first?"Cargando…":"Lista vacía");
   $("#bar").style.width=tot?(done/tot*100)+"%":"0%";
@@ -281,14 +323,14 @@ function render(){
   list.sort((a,b)=>view==="done"?(b.boughtAt||0)-(a.boughtAt||0):((a.bought?1:0)-(b.bought?1:0))||(a.prio-b.prio)||a.name.localeCompare(b.name,"es"));
   const L=$("#list");
   if(first){L.innerHTML="";return}
-  if(!tot){L.innerHTML=`<div class="empty"><p>Todavía no hay nada para Manuel. Añadid lo que necesitáis o cargad una lista básica y quitad lo que ya tengáis de los otros peques.</p><button class="btn sec" type="button" id="seed">Cargar lista básica</button></div>`;return}
+  if(!tot){L.innerHTML=`<div class="empty"><p>${ro()?"Todavía no hay nada en la lista.":"Todavía no hay nada. Pulsa «Añadir algo para Manuel» para empezar."}</p></div>`;return}
   if(!list.length){L.innerHTML=`<div class="empty"><p>${q?"Nada coincide con la búsqueda.":view==="pend"?"¡No falta nada! Todo listo para Manuel.":"Aún no habéis marcado nada como comprado."}</p></div>`;return}
   if(cat==="all"&&view!=="done"){
     L.innerHTML=CATS.map(([k,l])=>{const g=list.filter(i=>i.cat===k);return g.length?`<h2>${esc(l)}</h2><ul>${g.map(card).join("")}</ul>`:""}).join("")
       +(()=>{const g=list.filter(i=>!CATN[i.cat]);return g.length?`<h2>Otros</h2><ul>${g.map(card).join("")}</ul>`:""})();
   } else L.innerHTML=`<ul style="margin-top:14px">${list.map(card).join("")}</ul>`;
 }
-function fail(e){console.error(e);toast(e&&e.code==="permission-denied"?"Sin permiso: revisa las reglas de Firebase":"No se ha podido guardar. Prueba otra vez")}
+function fail(e){if(ro())return;console.error(e);toast(e&&e.code==="permission-denied"?"Sin permiso: revisa las reglas de Firebase":"No se ha podido guardar. Prueba otra vez")}
 
 async function toggle(id){
   const i=items.find(x=>x.id===id);if(!i)return;const b=!i.bought;
@@ -344,11 +386,6 @@ document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.cl
 $("#cats").addEventListener("click",e=>{const b=e.target.closest("button");if(b){cat=b.dataset.c;render()}});
 $("#q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();render()});
 $("#list").addEventListener("click",async e=>{
-  if(e.target.closest("#seed")){
-    e.target.disabled=true;
-    for(const[n,c,p,qt]of BASIC){try{await addDoc(col,{name:n,cat:c,prio:p,qty:qt,price:null,links:[],note:"",bought:false,boughtBy:null,boughtAt:null,addedBy:me,createdAt:Date.now()})}catch(err){fail(err);break}}
-    return;
-  }
   const b=e.target.closest("[data-act]");if(!b||!col)return;
   const id=b.closest(".it").dataset.id;
   if(b.dataset.act==="tog")toggle(id);else openForm(id);
@@ -358,12 +395,12 @@ $("#list").addEventListener("click",async e=>{
 let unsub=null,synced=false;
 function setLive(){const on=synced&&navigator.onLine!==false;$("#dot").classList.toggle("on",on);$("#livet").textContent=on?"En directo":(synced?"Sin conexión":"Conectando")}
 window.addEventListener("online",setLive);window.addEventListener("offline",setLive);
-function start(justCreated){
+async function start(justCreated){
   if(firebaseConfig.apiKey==="PEGAR_AQUI")return showSetup("config");
-  const h=hashCode();if(h&&h!==code){code=h;ls.set("lm_lista",code)}
-  if(!me)return showSetup("nombre");
-  if(!code)return showSetup("lista");
-  if(h)history.replaceState(null,"",location.pathname);
+  const l=parseLink(location.hash);if(l)adopt(l);
+  if(!vcode)return showSetup("lista");
+  if(!ro()&&!me)return showSetup("nombre");
+  if(l)history.replaceState(null,"",location.pathname);
   document.body.className="";render();
   if(justCreated)showSetup("invitar");
   if(unsub)return;
@@ -371,10 +408,17 @@ function start(justCreated){
   db=initializeFirestore(app,{});
   const timer=setTimeout(()=>{if(!synced){setStatus("No consigo conectar. Revisa la conexión: se actualizará sola en cuanto vuelva.");first=false;render()}},10000);
   const auth=getAuth(app);
-  signInAnonymously(auth).catch(e=>{console.error(e);setStatus("Activa el inicio de sesión Anónimo en Firebase (Authentication).")});
-  onAuthStateChanged(auth,u=>{
+  signInAnonymously(auth).catch(e=>{console.error(e);setStatus("No se ha podido entrar. Revisa la conexión.")});
+  onAuthStateChanged(auth,async u=>{
     if(!u||unsub)return;
-    col=collection(db,"listas",code,"items");
+    uid=u.uid;
+    col=collection(db,"listas",vcode,"items");
+    if(ecode){
+      try{
+        if(justCreated)await setDoc(doc(db,"listas",vcode),{h:await sha(ecode),creado:Date.now()});
+        await setDoc(doc(db,"listas",vcode,"editores",uid),{clave:ecode});
+      }catch(e){console.error(e);ecode="";ls.set("lm_edit","");toast("Ese enlace solo permite ver la lista");render()}
+    }
     unsub=onSnapshot(col,{includeMetadataChanges:true},snap=>{
       if(!first)snap.docChanges().forEach(ch=>{
         const d=ch.doc.data();
@@ -387,10 +431,10 @@ function start(justCreated){
       setLive();
       if(synced||snap.size)first=false;render();
     },err=>{clearTimeout(timer);first=false;console.error(err);
-      setStatus(err.code==="permission-denied"?"Sin permiso: revisa las reglas de Firestore.":"No se ha podido cargar la lista.");render()});
+      setStatus(err.code==="permission-denied"?"No se puede abrir esta lista. Pide que te manden el enlace otra vez.":"No se ha podido cargar la lista.");render()});
   });
 }
-window.addEventListener("hashchange",()=>{if(hashCode()&&hashCode()!==code){location.reload()}});
+window.addEventListener("hashchange",()=>{const l=parseLink(location.hash);if(l&&(l.v!==vcode||(l.e&&l.e!==ecode))){adopt(l);location.reload()}});
 start();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 </script>
