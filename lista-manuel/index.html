@@ -78,7 +78,8 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .btn{border:0;border-radius:14px;padding:12px 18px;font-weight:800;cursor:pointer;min-height:44px}
 .pri{background:var(--acc);color:#fff}.sec{background:var(--chip)}
 .danger{background:none;color:var(--acc2)}
-#fab{position:fixed;right:max(16px,calc(50vw - 344px));bottom:calc(18px + env(safe-area-inset-bottom));box-shadow:0 6px 18px #ff7a5966;font-size:17px;padding:14px 22px;border-radius:99px}
+.fabbar{position:fixed;left:0;right:0;bottom:0;padding:14px max(4vw,16px) calc(14px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 65%,transparent);z-index:5}
+#fab{display:block;width:100%;max-width:688px;margin:0 auto;font-size:17px;padding:15px 22px;border-radius:16px;box-shadow:0 6px 18px #ff7a5955}
 main{padding-bottom:110px}
 #sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:9}
 #sheet.open{display:flex}
@@ -154,7 +155,7 @@ body.nosetup #setup{display:none}body.setup #setup{display:flex}body.setup #app{
   <p id="status"></p>
   <div id="list"></div>
 </main>
-<button class="btn pri" id="fab" type="button">+ Añadir</button>
+<div class="fabbar" id="fabbar"><button class="btn pri" id="fab" type="button">+ Añadir algo para Manuel</button></div>
 </div>
 
 <div id="sheet">
