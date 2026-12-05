@@ -320,7 +320,7 @@ const PRIO={1:"Imprescindible",2:"Útil",3:"Capricho"};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 
 let auth,db,user=null,me="",mode="",listId="",lista=null,col=null,unsubItems=null,unsubMine=null;
-let items=[],prev={},first=true,synced=false,view="pend",cat="all",q="",editId=null,delArm=false,lastDel=null,tTimer=0,authTab="entrar";
+let items=[],prev={},first=true,synced=false,view="pend",cat="all",q="",editId=null,delArm=false,lastDel=null,tTimer=0,authTab=/alta/.test(location.hash)?"crear":"entrar";
 const ro=()=>mode!=="edit";
 const myEmail=()=>(user&&user.email||"").toLowerCase();
 
@@ -332,6 +332,7 @@ const who=n=>n&&n===me&&!ro()?"ti":(n||"alguien");
 function normLink(s){s=s.trim();if(!s)return null;if(/^http:\/\//i.test(s))s="https://"+s.slice(7);if(!/^https:\/\//i.test(s))s="https://"+s;try{const u=new URL(s);return u.hostname.includes(".")?u.href:null}catch(e){return null}}
 function setStatus(t){$("#status").textContent=t}
 function toast(msg,undo){$("#tmsg").textContent=msg;$("#tbtn").hidden=!undo;$("#toast").classList.add("on");clearTimeout(tTimer);tTimer=setTimeout(()=>$("#toast").classList.remove("on"),undo?6000:4000)}
+const altaLink=()=>location.origin+location.pathname+"#alta";
 const viewLink=()=>location.origin+location.pathname+"#ver="+listId;
 const ERR={"auth/invalid-email":"Ese correo no es válido.","auth/missing-password":"Escribe la contraseña.","auth/weak-password":"La contraseña tiene que tener al menos 6 caracteres.","auth/email-already-in-use":"Ya hay una cuenta con ese correo. Pulsa «Entrar».","auth/invalid-credential":"Correo o contraseña incorrectos.","auth/wrong-password":"Correo o contraseña incorrectos.","auth/user-not-found":"No hay ninguna cuenta con ese correo. Pulsa «Crear cuenta».","auth/too-many-requests":"Demasiados intentos. Espera un poco y vuelve a probar.","auth/network-request-failed":"No hay conexión. Revisa internet."};
 const errMsg=e=>ERR[e&&e.code]||"Algo ha fallado. Prueba otra vez.";
@@ -342,15 +343,14 @@ function screen(html){document.body.className="setup";$("#sc").innerHTML=html}
 function showLogin(){
   const crear=authTab==="crear";
   screen(`<h1>La lista de Manuel</h1>
-    <div class="tabs" style="margin:0"><button type="button" data-t="entrar" aria-selected="${!crear}">Entrar</button><button type="button" data-t="crear" aria-selected="${crear}">Crear cuenta</button></div>
-    <p>${crear?"Crea tu cuenta para hacer tu lista o para entrar en la de tu pareja.":"Entra con tu correo y tu contraseña."}</p>
+    <p>${crear?"Crea tu cuenta con el correo con el que te han invitado.":"Entra con tu correo y tu contraseña."}</p>
     ${crear?`<input id="an" maxlength="30" placeholder="Tu nombre" autocomplete="name">`:""}
     <input id="ae" type="email" placeholder="Tu correo" autocomplete="email" inputmode="email">
     <input id="ap" type="password" placeholder="Contraseña${crear?" (mínimo 6 caracteres)":""}" autocomplete="${crear?"new-password":"current-password"}">
     <p id="aerr" style="color:var(--acc2);font-weight:700;margin:0" hidden></p>
     <button class="btn pri" id="ago" type="button">${crear?"Crear cuenta":"Entrar"}</button>
     ${crear?"":`<button class="btn danger" id="aforgot" type="button" style="justify-self:center">He olvidado la contraseña</button>`}
-    <p style="font-size:14px">¿Solo quieres ver una lista? Abre el enlace que te han mandado y la verás sin cuenta.</p>`);
+    ${crear?`<button class="btn sec" type="button" data-t="entrar">Ya tengo cuenta</button>`:""}`);
   $("#sc").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{authTab=b.dataset.t;showLogin()});
   const err=t=>{$("#aerr").textContent=t;$("#aerr").hidden=!t};
   $("#ago").onclick=async()=>{
@@ -381,14 +381,18 @@ function showShare(){
   screen(`<h1>Compartir lista</h1>`
     +(ro()?"":`<div class="inv"><h2>Pueden editar</h2><p>Estas personas entran con su cuenta y pueden añadir cosas y marcarlas como compradas.</p>
       <ul class="eds">${eds.map(e=>`<li><span>${esc(e)}${e===myEmail()?" (tú)":""}</span>${owner&&e!==myEmail()?`<button type="button" class="btn danger" data-rm="${esc(e)}">Quitar</button>`:""}</li>`).join("")}</ul>
-      ${owner?`<input id="semail" type="email" inputmode="email" placeholder="Correo de tu pareja"><button class="btn pri" id="sadd" type="button">Añadir</button>
-      <p style="font-size:14px">Después, que abra la app y cree su cuenta con ese mismo correo.</p>`:""}</div>`)
+      ${owner?`<input id="semail" type="email" inputmode="email" placeholder="Correo de la persona"><button class="btn pri" id="sadd" type="button">Añadir</button>
+      <p style="font-size:14px">Si es nueva, mándale este enlace para que cree su cuenta con ese mismo correo:</p>
+      <div class="code">${esc(altaLink())}</div>
+      <div class="row"><button class="btn pri" type="button" id="salta">Copiar</button>
+      <a ${BTNA} href="https://wa.me/?text=${encodeURIComponent("Entra aquí y crea tu cuenta para la lista de Manuel: "+altaLink())}" target="_blank" rel="noopener">WhatsApp</a></div>`:""}</div>`)
     +`<div class="inv"><h2>Solo pueden ver</h2><p>Para la familia y los amigos: con este enlace ven la lista y lo que ya está comprado, sin cuenta y sin poder cambiar nada.</p>
       <div class="code">${esc(viewLink())}</div>
       <div class="row"><button class="btn pri" type="button" id="scopy">Copiar</button>
       <a ${BTNA} href="https://wa.me/?text=${encodeURIComponent("La lista de cosas para Manuel: "+viewLink())}" target="_blank" rel="noopener">WhatsApp</a></div></div>
     <button class="btn sec" id="sback" type="button">Volver a la lista</button>
     ${ro()?`<button class="btn danger" id="slogin" type="button">Entrar con mi cuenta</button>`:`<button class="btn danger" id="sout" type="button">Cerrar sesión (${esc(myEmail())})</button>`}`);
+  if($("#salta"))$("#salta").onclick=async()=>{try{await navigator.clipboard.writeText(altaLink());toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}};
   $("#scopy").onclick=async()=>{try{await navigator.clipboard.writeText(viewLink());toast("Enlace copiado")}catch(e){toast("Mantén pulsado el enlace para copiarlo")}};
   $("#sback").onclick=()=>{document.body.className="";render()};
   if($("#sout"))$("#sout").onclick=()=>signOut(auth);
@@ -419,7 +423,7 @@ const ONESIE=`<svg class="ill" viewBox="0 0 120 110" aria-hidden="true"><path d=
 function render(){
   const tot=items.length,done=items.filter(i=>i.bought).length;
   const vacia=!first&&!tot;
-  $("#fabbar").hidden=ro()||vacia;$("#rotag").hidden=!ro();$(".ctl").hidden=vacia;document.body.classList.toggle("vacia",vacia);
+  $("#fabbar").hidden=ro()||vacia;$("#rotag").hidden=!ro();$("#share").hidden=ro();$(".ctl").hidden=vacia;document.body.classList.toggle("vacia",vacia);
   $("#count").textContent=tot?`${done} de ${tot} comprado${done===1?"":"s"}`:(first?"Cargando…":"Lista vacía");
   $("#bar").style.width=tot?(done/tot*100)+"%":"0%";
   const sum=f=>items.filter(f).reduce((a,i)=>a+(i.price||0)*(i.qty||1),0);
@@ -545,13 +549,13 @@ function start(){
   onAuthStateChanged(auth,async u=>{
     if(unsubMine&&(!u||u.isAnonymous)){unsubMine();unsubMine=null}
     if(u&&!u.isAnonymous)return goUser(u);
-    user=u;const v=ls.get("lm_vista");
+    user=u;const v=/alta/.test(location.hash)?"":ls.get("lm_vista");
     if(v){if(!u){try{await signInAnonymously(auth)}catch(e){showLogin()}}else openList(v,"view");return}
     if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
 /* Si hay una versión nueva publicada, la app se actualiza sola al abrirla o al volver a ella */
-const VERSION="9";
+const VERSION="10";
 async function buscarVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
   if(v&&v!==VERSION&&!$("#sheet").classList.contains("open")&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))location.reload()}catch(e){}}
 setTimeout(buscarVersion,3000);
@@ -559,7 +563,7 @@ setTimeout(buscarVersion,3000);
 const recolocar=()=>{if(document.body.classList.contains("setup"))return;if(window.scrollY||window.scrollX)window.scrollTo(0,0)};
 window.addEventListener("pageshow",recolocar);window.addEventListener("resize",recolocar);window.addEventListener("orientationchange",()=>setTimeout(recolocar,250));
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){setTimeout(recolocar,60);setLive();buscarVersion()}});
-window.addEventListener("hashchange",()=>{if(/ver=/.test(location.hash))location.reload()});
+window.addEventListener("hashchange",()=>{if(/ver=/.test(location.hash))location.reload();else if(/alta/.test(location.hash)&&!user){authTab="crear";showLogin()}});
 start();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 </script>
