@@ -87,6 +87,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .lk a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lk svg{flex:none;width:17px;height:17px}
 .lk a:active{background:color-mix(in srgb,var(--acc) 25%,var(--card))}
 .who{margin-top:8px;font-size:13px;color:var(--ok);font-weight:700}
+.by{margin-top:6px;font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.by svg{width:14px;height:14px;vertical-align:-2px;margin-right:5px}.by+.who{margin-top:3px}
 .ed{width:44px;height:44px;border:0;background:none;border-radius:12px;cursor:pointer;color:var(--mute);display:grid;place-items:center}
 .ed svg{width:20px;height:20px}
 .empty{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:22px;text-align:center;margin-top:16px}
@@ -409,6 +410,7 @@ function card(i){
   <div><div class="nm">${esc(i.name)}${i.qty>1?` <span class="qt">×${esc(i.qty)}</span>`:""}</div>
   <div class="meta"><span class="p p${esc(i.prio)}">${esc(PRIO[i.prio]||"Útil")}</span>${i.price?`<span class="pr">${esc(eur(i.price*(i.qty||1)))}</span>`:""}</div>
   ${i.note?`<p class="nt">${esc(i.note)}</p>`:""}
+  ${i.addedBy?`<div class="by"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Añadido por ${esc(who(i.addedBy))}</div>`:""}
   ${links.length?`<div class="lk">${links.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ver en ${esc(host(u))}</span></a>`).join("")}</div>`:""}
   ${i.bought?`<div class="who">Comprado por ${esc(who(i.boughtBy))}${i.boughtAt?" · "+esc(fdate(i.boughtAt)):""}</div>`:""}</div>
   ${ro()?"<span></span>":`<button class="ed" type="button" data-act="edit" aria-label="Editar ${esc(i.name)}">${IED}</button>`}</li>`;
@@ -549,7 +551,7 @@ function start(){
   });
 }
 /* Si hay una versión nueva publicada, la app se actualiza sola al abrirla o al volver a ella */
-const VERSION="8";
+const VERSION="9";
 async function buscarVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
   if(v&&v!==VERSION&&!$("#sheet").classList.contains("open")&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))location.reload()}catch(e){}}
 setTimeout(buscarVersion,3000);
