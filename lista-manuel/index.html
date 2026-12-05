@@ -134,6 +134,8 @@ body.nosetup #setup{display:none}body.setup #setup{display:flex}body.setup #app{
 .code{font:700 14px/1.4 ui-monospace,monospace;background:var(--chip);border-radius:12px;padding:12px;overflow-wrap:anywhere;user-select:all}
 
 .hbrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.hbrow .hb{margin-top:0}
+#avisos{display:inline-flex;align-items:center;gap:6px}#avisos svg{width:17px;height:17px;flex:none}#avisos.on{color:var(--ok)}
+.pasos{margin:0;padding-left:22px;display:grid;gap:8px}
 .tag{font-size:13px;font-weight:800;background:var(--card);color:var(--mute);padding:6px 10px;border-radius:99px}
 span.chk{cursor:default}
 .inv{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
@@ -252,7 +254,7 @@ span.chk{cursor:default}
       <div class="track"><div id="bar"></div></div>
       <div class="money"><span>Gastado<b id="spent">0,00 €</b></span><span>Falta por comprar<b id="left">0,00 €</b></span></div>
     </div>
-    <div class="hbrow"><button class="hb" id="share" type="button">Compartir lista</button><span class="tag" id="rotag" hidden>Solo lectura</span></div>
+    <div class="hbrow"><button class="hb" id="share" type="button">Compartir lista</button><button class="hb" id="avisos" type="button" hidden></button><span class="tag" id="rotag" hidden>Solo lectura</span></div>
   </div>
 </header>
 <div class="wrap ctl">
@@ -423,7 +425,7 @@ const ONESIE=`<svg class="ill" viewBox="0 0 120 110" aria-hidden="true"><path d=
 function render(){
   const tot=items.length,done=items.filter(i=>i.bought).length;
   const vacia=!first&&!tot;
-  $("#fabbar").hidden=ro()||vacia;$("#rotag").hidden=!ro();$("#share").hidden=ro();$(".ctl").hidden=vacia;document.body.classList.toggle("vacia",vacia);
+  $("#fabbar").hidden=ro()||vacia;$("#rotag").hidden=!ro();$("#share").hidden=ro();pintarAvisos();$(".ctl").hidden=vacia;document.body.classList.toggle("vacia",vacia);
   $("#count").textContent=tot?`${done} de ${tot} comprado${done===1?"":"s"}`:(first?"Cargando…":"Lista vacía");
   $("#bar").style.width=tot?(done/tot*100)+"%":"0%";
   const sum=f=>items.filter(f).reduce((a,i)=>a+(i.price||0)*(i.qty||1),0);
@@ -479,7 +481,7 @@ $("#f").addEventListener("submit",async e=>{
   const wasEdit=editId;closeForm();
   try{
     if(wasEdit)await updateDoc(doc(col,wasEdit),data);
-    else await addDoc(col,{...data,bought:false,boughtBy:null,boughtAt:null,addedBy:me,createdAt:Date.now()});
+    else{await addDoc(col,{...data,bought:false,boughtBy:null,boughtAt:null,addedBy:me,createdAt:Date.now()});avisar(data.name)}
     toast(bad?"Guardado, pero el enlace no parecía válido":wasEdit?"Cambios guardados":`«${name}» añadido`);
   }catch(err){fail(err)}
 });
@@ -513,7 +515,7 @@ window.addEventListener("online",setLive);window.addEventListener("offline",setL
 function openList(id,m){
   if(listId===id&&mode===m&&unsubItems){document.body.className===""||$("#sc").querySelector("#sback")||(document.body.className="");render();return}
   if(unsubItems)unsubItems();
-  listId=id;mode=m;items=[];prev={};first=true;synced=false;
+  listId=id;mode=m;items=[];prev={};first=true;synced=false;if(m==="edit")setTimeout(comprobarAvisos,1200);
   document.body.className="";render();setLive();
   col=collection(db,"listas",id,"items");
   const timer=setTimeout(()=>{if(!synced){setStatus("No consigo conectar. Revisa la conexión: se actualizará sola en cuanto vuelva.");first=false;render()}},10000);
@@ -554,8 +556,52 @@ function start(){
     if(unsubItems){unsubItems();unsubItems=null}listId="";mode="";ls.set("lm_login","");showLogin();
   });
 }
+/* ---------- Avisos en el móvil (notificaciones) ----------
+   El servidor de avisos (carpeta avisos/) manda una notificación a los demás editores cuando alguien añade algo. */
+const AVISOS="";
+const esIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const instalada=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+const BELL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+let avisosOn=false;
+function pintarAvisos(){const b=$("#avisos");if(!b)return;b.hidden=ro()||!AVISOS;b.classList.toggle("on",avisosOn);
+  b.innerHTML=BELL+`<span>${avisosOn?"Avisos activados":"Activar avisos"}</span>`;b.setAttribute("aria-pressed",String(avisosOn))}
+const u8=t=>{t=t.replace(/-/g,"+").replace(/_/g,"/");while(t.length%4)t+="=";return Uint8Array.from(atob(t),c=>c.charCodeAt(0))};
+async function postAvisos(path,body){const r=await fetch(AVISOS+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw new Error("avisos "+r.status);return r.json()}
+async function miSub(){if(!pushOK())return null;const r=await navigator.serviceWorker.ready;return r.pushManager.getSubscription()}
+async function comprobarAvisos(){
+  if(!AVISOS||!pushOK()||Notification.permission!=="granted"||!user||user.isAnonymous){avisosOn=false;pintarAvisos();return}
+  try{const sb=await miSub();avisosOn=!!sb;pintarAvisos();if(sb)await postAvisos("/subscribe",{idToken:await user.getIdToken(),sub:sb.toJSON()})}catch(e){console.warn(e)}
+}
+function ayudaAvisos(){
+  screen(esIOS?`<h1>Activar avisos</h1><p>Para que te lleguen avisos en el iPhone, la app tiene que estar en la pantalla de inicio:</p>
+    <ol class="pasos"><li>Abre la lista en <b>Safari</b>.</li><li>Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li><li>Abre la app desde ese icono y pulsa <b>Activar avisos</b>.</li></ol>
+    <button class="btn sec" id="sback" type="button">Volver a la lista</button>`
+   :`<h1>Activar avisos</h1><p>Este navegador no permite avisos. Prueba a abrir la lista en Chrome o Safari actualizados.</p><button class="btn sec" id="sback" type="button">Volver a la lista</button>`);
+  $("#sback").onclick=()=>{document.body.className="";render()};
+}
+async function toggleAvisos(){
+  if(!pushOK()||(esIOS&&!instalada()))return ayudaAvisos();
+  const b=$("#avisos");b.disabled=true;
+  try{
+    if(avisosOn){const sb=await miSub();if(sb){await postAvisos("/unsubscribe",{idToken:await user.getIdToken(),endpoint:sb.endpoint}).catch(()=>{});await sb.unsubscribe()}
+      avisosOn=false;toast("Avisos desactivados en este móvil")}
+    else{const perm=await Notification.requestPermission();
+      if(perm!=="granted"){toast(perm==="denied"?"Los avisos están bloqueados: actívalos en Ajustes › Notificaciones":"No se han activado los avisos");return}
+      const {key}=await (await fetch(AVISOS+"/vapid")).json();
+      const r=await navigator.serviceWorker.ready;let sb=await r.pushManager.getSubscription();
+      if(!sb)sb=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});
+      await postAvisos("/subscribe",{idToken:await user.getIdToken(),sub:sb.toJSON()});
+      avisosOn=true;toast("Listo: te avisaremos cuando los demás añadan algo")}
+  }catch(e){console.error(e);toast("No se han podido activar los avisos")}
+  finally{b.disabled=false;pintarAvisos()}
+}
+function avisar(nombre){if(!AVISOS||!user||user.isAnonymous||!listId)return;
+  user.getIdToken().then(t=>postAvisos("/notify",{idToken:t,listId,item:nombre,actor:me})).catch(e=>console.warn(e))}
+$("#avisos").addEventListener("click",toggleAvisos);
+
 /* Si hay una versión nueva publicada, la app se actualiza sola al abrirla o al volver a ella */
-const VERSION="10";
+const VERSION="11";
 async function buscarVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
   if(v&&v!==VERSION&&!$("#sheet").classList.contains("open")&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))location.reload()}catch(e){}}
 setTimeout(buscarVersion,3000);
