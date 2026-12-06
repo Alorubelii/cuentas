@@ -60,7 +60,7 @@ main{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 24px)}
 #v-scan{position:fixed;inset:calc(var(--top) + env(safe-area-inset-top)) 0 calc(var(--nav) + env(safe-area-inset-bottom)) 0;background:#050608;overflow:hidden}
 #v-scan.on{display:block}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#050608}
-.frame{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);height:min(70%,calc((100vw - 72px)*88/63));aspect-ratio:63/88;border-radius:4.6%/3.3%;box-shadow:0 0 0 100vmax rgba(5,6,8,.62);pointer-events:none}
+.frame{position:absolute;left:50%;top:calc(50% - 24px);transform:translate(-50%,-50%);height:min(calc(100% - 196px),calc((100vw - 72px)*88/63));aspect-ratio:63/88;border-radius:4.6%/3.3%;box-shadow:0 0 0 100vmax rgba(5,6,8,.62);pointer-events:none}
 .frame i{position:absolute;width:26px;height:26px;border:3px solid #fff}
 .frame i:nth-child(1){left:-3px;top:-3px;border-right:0;border-bottom:0;border-top-left-radius:12px}
 .frame i:nth-child(2){right:-3px;top:-3px;border-left:0;border-bottom:0;border-top-right-radius:12px}
@@ -311,6 +311,67 @@ textarea.field{height:auto;min-height:70px;padding:10px 14px;resize:vertical}
 <div class="dlg" id="dlg" hidden role="alertdialog" aria-modal="true"><div><p id="dlgTxt"></p><div class="row"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgOk">Aceptar</button></div></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<style>
+/* ---------- todos los móviles: pequeños, plegables (cerrados y abiertos), horizontal ---------- */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* Pantallas muy estrechas: plegables cerrados (344 px) y móviles pequeños (320 px) */
+@media (max-width:380px){
+  .brand small{display:none}
+  .wrap{padding:16px 12px}
+  .sum{grid-template-columns:1fr}
+  .sum div:not(.big){display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px}
+  .sum div:not(.big) b{font-size:20px}
+  .g2{grid-template-columns:1fr}
+  .pb{padding:14px 12px 20px}
+  .imgs{margin:0 -12px 14px;padding:0 12px}
+  .imgs figure{flex-basis:72%}
+  .pt th,.pt td{padding:9px 8px;font-size:14px}
+  .camctl{gap:28px}
+  .tabs a{font-size:11px}
+  .hint{font-size:14px}
+  .hint small{font-size:12px}
+}
+/* Ficha a dos columnas: plegables abiertos, tabletas y móviles en horizontal */
+@media (min-width:720px){
+  .sheet .panel{max-width:min(1020px,96vw)}
+  #cardBody{display:grid;grid-template-columns:minmax(0,min(38%,360px)) minmax(0,1fr);column-gap:28px;align-items:start}
+  #cardBody>*{grid-column:2}
+  #cardBody>.imgs{grid-column:1;grid-row:1/span 60;position:sticky;top:76px;margin:0;padding:0}
+  #cardBody>.imgs figure{flex:0 0 100%}
+  #cardBody>input{display:none}
+  .cands{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+/* Móvil en horizontal (poca altura): mandos de la cámara a un lado */
+@media (orientation:landscape) and (max-height:560px){
+  :root{--top:48px;--nav:56px}
+  .frame{height:calc(100% - 28px);top:50%;left:50%}
+  .hint{top:10px;left:max(12px,env(safe-area-inset-left));right:auto;width:min(26%,200px);text-align:start;font-size:13px}
+  .hint small{display:none}
+  .camctl{left:auto;right:max(16px,env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;gap:16px}
+  .shutter{width:66px;height:66px}
+  .sheet{align-items:stretch}
+  .panel{max-height:100dvh;border-radius:0}
+  .tabs a{flex-direction:row;gap:8px;font-size:13px}
+}
+/* Plegables con bisagra en vertical (dos pantallas lado a lado): cada cosa en su mitad */
+@media (horizontal-viewport-segments:2){
+  .frame{left:calc(env(viewport-segment-width 0 0, 50vw) / 2);height:min(78%,calc((env(viewport-segment-width 0 0, 50vw) - 64px) * 88 / 63))}
+  .hint{right:auto;width:env(viewport-segment-width 0 0, 50vw)}
+  .camctl{left:env(viewport-segment-left 1 0, 50vw);right:0;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;gap:28px}
+  .sheet{align-items:stretch}
+  .sheet .panel{max-width:none;max-height:100dvh;border-radius:0}
+  #cardBody{grid-template-columns:minmax(0,calc(env(viewport-segment-width 0 0, 50vw) - 30px)) minmax(0,1fr);column-gap:calc(env(viewport-segment-left 1 0, 50vw) - env(viewport-segment-right 0 0, 50vw) + 30px)}
+  #cardBody>.imgs figure{flex-basis:min(100%,420px);margin-inline:auto}
+  .wrap{max-width:none}
+}
+/* Plegables en modo portátil (bisagra horizontal): cámara arriba, mandos abajo */
+@media (vertical-viewport-segments:2){
+  .frame{top:calc(env(viewport-segment-height 0 0, 50vh) / 2 - var(--top));height:calc(env(viewport-segment-height 0 0, 50vh) * .8 - var(--top))}
+  .hint{top:auto;bottom:calc(100% - env(viewport-segment-height 0 0, 50vh) + var(--top) + 8px)}
+  .camctl{bottom:calc((env(viewport-segment-height 1 0, 50vh) - var(--nav)) / 2 - 39px)}
+  .sheet .panel{max-height:env(viewport-segment-height 1 0, 94dvh)}
+}
+</style>
 <script>
 {
 /* ---------- utilidades ---------- */
