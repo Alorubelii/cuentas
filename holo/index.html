@@ -193,6 +193,20 @@ select.field{flex:1 1 150px}
       <p class="note">Ajuste orientativo sobre el precio de una carta casi perfecta: Excellent 80 %, Good 65 %, Light played 50 %, Played 35 %, Poor 20 %.</p>
     </div>
     <div class="card">
+      <h2>Reconocimiento con IA</h2>
+      <p class="mu">Opcional y muy recomendable: la IA lee cualquier carta (antigua, promo, en otro idioma, brillante o con reflejos) mucho mejor que el lector normal. Usa una clave gratuita de Google AI Studio.</p>
+      <label class="lbl" for="setGKey">Clave de Gemini</label>
+      <input class="field" id="setGKey" type="password" autocomplete="off" style="width:100%" placeholder="Sin clave: se usa el lector normal">
+      <label class="lbl" for="setGModel">Modelo</label>
+      <input class="field" id="setGModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%">
+      <p class="note">La clave se crea en aistudio.google.com, apartado «Get API key». Solo se guarda en este móvil. Cada escaneo envía la foto de la carta a Google para leerla.</p>
+    </div>
+    <div class="card">
+      <h2>Base de cartas</h2>
+      <p class="mu" id="idxInfo">Todas las cartas Pokémon publicadas, en inglés y español, para identificar y buscar aunque el nombre o el número se lean con errores.</p>
+      <button class="btn" id="btnIdx">Actualizar base de cartas</button>
+    </div>
+    <div class="card">
       <h2>Precios de cartas gradeadas</h2>
       <p class="mu">Las medias de venta por nota (PSA, BGS, CGC) salen de PokemonPriceTracker. Su plan gratuito da 100 consultas al día; pega aquí tu clave.</p>
       <label class="lbl" for="setKey">Clave de API</label>
@@ -397,7 +411,7 @@ function ask(msg, ok = 'Aceptar', danger = false){
 }
 
 /* ---------- ajustes ---------- */
-const DEF = { basis:'trend', cond:true, key:'', rate:0.86 };
+const DEF = { basis:'trend', cond:true, key:'', rate:0.86, gkey:'', gmodel:'gemini-flash-latest' };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem('holo.settings') || '{}') }; } catch {}
 const saveS = () => { try { localStorage.setItem('holo.settings', JSON.stringify(S)); } catch {} };
@@ -506,12 +520,15 @@ function grabFrame(video){
   const x = (fr.left - er.left - ox) / sc, y = (fr.top - er.top - oy) / sc, w = fr.width / sc, h = fr.height / sc;
   const c = canvasOf(w, h); c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c;
 }
-async function fileCanvas(file){
+async function fileCanvas(file, withFull){
   const bmp = await createImageBitmap(file, { imageOrientation:'from-image' }).catch(async () => { const i = new Image(); i.src = URL.createObjectURL(file); await i.decode(); return i; });
   const W = bmp.width, H = bmp.height, ar = 63 / 88;
   let w = W, h = W / ar; if (h > H) { h = H; w = H * ar; }
   w *= .96; h *= .96;
-  const c = canvasOf(w, h); c.getContext('2d').drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h, 0, 0, c.width, c.height); return c;
+  const c = canvasOf(w, h); c.getContext('2d').drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h, 0, 0, c.width, c.height);
+  if (!withFull) return c;
+  const k = Math.min(1, 2400 / Math.max(W, H)), full = canvasOf(W * k, H * k); full.getContext('2d').drawImage(bmp, 0, 0, full.width, full.height);
+  return { card:c, full };
 }
 function strip(src, x0, y0, x1, y1, tw, invert){
   const sw = (x1 - x0) * src.width, sh = (y1 - y0) * src.height, k = tw / sw, c = canvasOf(tw, sh * k), g = c.getContext('2d', { willReadFrequently:true });
@@ -533,37 +550,110 @@ function ocrWorker(){
   return workerP ||= (async () => { if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); return Tesseract.createWorker('eng', 1); })().catch(e => { workerP = null; throw e; });
 }
 async function ocr(canvas, psm){ const w = await ocrWorker(); await w.setParameters({ tessedit_pageseg_mode: String(psm) }); const { data } = await w.recognize(canvas); return data.text || ''; }
-function parseNumber(raw){
-  const t = String(raw).replace(/[Oo]/g, '0').replace(/[Il|!\]]/g, '1').replace(/[Ss](?=\d)/g, '5').replace(/[Bb](?=\d)/g, '8');
-  let best = null;
-  for (const m of t.matchAll(/(\d{1,3})\s?[\/⁄\\]\s?(\d{2,3})/g)) { const n = +m[1], d = +m[2]; if (d < 10 || n < 1 || n > d * 2) continue; best = { num:n, den:d }; }
-  return best;
+const keyOf = id => String(id).toUpperCase().replace(/\s/g, '').replace(/^([A-Z]*)0*(\d)/, '$1$2');
+const PREFIX = ['TG','GG','SV','RC','SH','H'];
+const PROMO = { SVP:'svp', SWSH:'swshp', SM:'smp', XY:'xyp', BW:'bwp', DP:'dpp', HGSS:'hgssp', NP:'np', MEP:'mep' };
+function fixDigits(raw){
+  let t = String(raw).toUpperCase();
+  for (let k = 0; k < 2; k++) t = t
+    .replace(/(?<=[\d\/])[OQD]|[OQD](?=[\d\/])/g, '0')
+    .replace(/(?<=[\d\/])[IL|!\]]|[IL|!\]](?=[\d\/])/g, '1')
+    .replace(/(?<=\d)S|S(?=\d)/g, '5')
+    .replace(/(?<=\d)B|B(?=\d)/g, '8')
+    .replace(/(?<=\d)Z|Z(?=\d)/g, '2');
+  return t;
 }
-function cleanName(raw){
-  return String(raw).split('\n').map(s => s.replace(/[^A-Za-zÀ-ÿ'’.\- ]/g, ' ').replace(/\b(BASIC|BASICO|BÁSICO|STAGE|FASE|HP|PS|Evolves|Evoluciona|from|de)\b/gi, ' ').replace(/\b\w\b/g, ' ').replace(/\s+/g, ' ').trim())
-    .sort((a, b) => b.length - a.length)[0] || '';
+function parseNums(raw){
+  const t = fixDigits(raw), out = [];
+  for (const m of t.matchAll(/(?:([A-Z]{1,2})\s?)?(\d{1,3})\s?[\/⁄\\]\s?(?:[A-Z]{1,2}\s?)?(\d{2,3})(?!\d)/g)) {
+    const p = PREFIX.includes(m[1]) ? m[1] : '', n = +m[2], d = +m[3];
+    if (n < 1 || d < 5 || (!p && n > d * 2 + 60)) continue;
+    out.push({ key: p + n, den: p ? null : d });
+  }
+  for (const m of t.matchAll(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|NP|MEP)\s?(?:EN|ES|FR|DE|IT|PT)?\s?(\d{1,3})\b(?!\s?\/)/g)) out.push({ key: String(+m[2]), den: null, hint: PROMO[m[1]] });
+  return out;
 }
-function sim(a, b){
-  a = norm(a); b = norm(b); if (!a || !b) return 0;
+const parseNumber = raw => { const r = parseNums(raw).find(x => x.den); return r ? { num: parseInt(r.key.replace(/\D/g, ''), 10), den: r.den } : null; };
+const STOP = /\b(BASIC|BASICO|BÁSICO|BÁSICA|STAGE|FASE|EVOLVES|EVOLUCIONA|FROM|HP|PS|PV|TRAINER|ENTRENADOR|ITEM|OBJETO|SUPPORTER|PARTIDARIO|ENERGY|ENERGÍA|POKÉMON|POKEMON|ILLUS|WEAKNESS|DEBILIDAD|RESISTANCE|RESISTENCIA|RETREAT|RETIRADA|NINTENDO|CREATURES|GAME|FREAK|TOOL|HERRAMIENTA|STADIUM|ESTADIO|ABILITY|HABILIDAD)\b/gi;
+function nameCands(text){
+  const out = [];
+  for (const line of String(text).split('\n')) {
+    const c = line.replace(/[^A-Za-zÀ-ÿ'’.\- ]/g, ' ').replace(STOP, ' ').replace(/(^|\s)[A-Za-zÀ-ÿ]{1,2}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (c.length >= 3) { out.push(c); const w = c.split(' ').filter(x => x.length >= 4); if (w.length > 1) out.push(...w); }
+  }
+  return out;
+}
+const cleanName = raw => nameCands(raw).sort((a, b) => b.length - a.length)[0] || '';
+function simN(a, b){
+  if (!a || !b) return 0;
   if (a === b) return 1;
-  if (a.includes(b) || b.includes(a)) return .7 + .3 * Math.min(a.length, b.length) / Math.max(a.length, b.length);
-  const m = a.length, n = b.length, d = Array.from({ length:n + 1 }, (_, j) => j);
+  const m = a.length, n = b.length;
+  if (a.includes(b) || b.includes(a)) return .7 + .3 * Math.min(m, n) / Math.max(m, n);
+  if (Math.abs(m - n) > Math.max(m, n) * .45) return 0;
+  const d = Array.from({ length:n + 1 }, (_, j) => j);
   for (let i = 1; i <= m; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= n; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j-1] + 1, prev + (a[i-1] === b[j-1] ? 0 : 1)); prev = t; } }
   return 1 - d[n] / Math.max(m, n);
 }
-async function candidatesByNumber(num, den, name){
-  const sets = await getSets();
-  let pool = sets.filter(s => s.cardCount?.official === den);
-  if (!pool.length) pool = sets.filter(s => s.cardCount?.total === den);
-  pool = pool.sort((a, b) => b.order - a.order).slice(0, 30);
-  const out = [];
-  await Promise.all(pool.map(async s => {
-    const full = await getSet(s.id).catch(() => null);
-    const c = full?.cards?.find(c => /^\d+$/.test(c.localId) && parseInt(c.localId, 10) === num);
-    if (c) out.push({ ...c, setId:s.id, set:s, score: name ? sim(name, c.name) : 0 });
-  }));
-  return out.sort((a, b) => b.score - a.score || b.set.order - a.set.order);
+const sim = (a, b) => simN(norm(a), norm(b));
+
+/* Base local con todas las cartas (inglés + español), para buscar con tolerancia a errores */
+let idxP;
+function getIndex(fresh){
+  return idxP ||= (async () => {
+    const o = { ttl:3 * 864e5, fresh };
+    const [en, es, sets] = await Promise.all([getJSON(API + 'en/cards', o), getJSON(API + 'es/cards', o).catch(() => []), getSets()]);
+    const esN = new Map((es || []).map(c => [c.id, c.name])), bySet = new Map(sets.map(s => [s.id, s])), seen = new Set(), out = [];
+    const add = (c, nameEs) => {
+      if (!c?.id || seen.has(c.id)) return; seen.add(c.id);
+      const setId = setIdOf(c), s = bySet.get(setId), ne = nameEs && norm(nameEs) !== norm(c.name) ? norm(nameEs) : '';
+      out.push({ id:c.id, localId:c.localId, key:keyOf(c.localId), name:c.name, nameEs:nameEs || '', image:c.image || '', setId, set:s, den:s?.cardCount?.official, total:s?.cardCount?.total, order:s?.order ?? -1, n:norm(c.name), ne });
+    };
+    for (const c of en || []) add(c, esN.get(c.id));
+    for (const c of es || []) add(c, c.name);
+    if (!out.length) throw new Error('Base vacía');
+    try { localStorage.setItem('holo.idx', JSON.stringify({ n:out.length, t:Date.now() })); } catch {}
+    return out;
+  })().catch(e => { idxP = null; throw e; });
 }
+function match(idx, { names = [], nums = [] }, limit = 24){
+  const nn = [...new Set(names.map(norm).filter(x => x.length >= 3))].slice(0, 24);
+  const byKey = new Map(); for (const x of nums) { if (!byKey.has(x.key)) byKey.set(x.key, []); byKey.get(x.key).push(x); }
+  const out = [];
+  for (const c of idx) {
+    const nm = byKey.get(c.key);
+    let ns = 0; for (const a of nn) { const v = Math.max(simN(a, c.n), c.ne ? simN(a, c.ne) : 0); if (v > ns) ns = v; if (ns === 1) break; }
+    if (!nm && ns < .62) continue;
+    let s = ns * 4, den = false;
+    if (nm) {
+      s += 3;
+      if (nm.some(x => x.den && (x.den === c.den || x.den === c.total))) { s += 2; den = true; }
+      if (nm.some(x => x.hint && c.setId.toLowerCase().startsWith(x.hint))) s += 1.5;
+    }
+    out.push({ ...c, score:s, ns, num:!!nm, den });
+  }
+  return out.sort((a, b) => b.score - a.score || b.order - a.order).slice(0, limit);
+}
+function confident(c){
+  const [a, b] = c; if (!a) return false;
+  const gap = b ? a.score - b.score : 9;
+  return (a.num && a.den && a.ns >= .55 && gap >= 1) || (a.num && a.den && gap >= 2) || (a.num && a.ns >= .8 && gap >= 1.5) || (a.score >= 7.5 && gap >= 1.5);
+}
+
+/* Reconocimiento con IA (opcional, Gemini con clave propia) */
+const AI_PROMPT = 'This is a photo of a Pokémon trading card (any language or era). Read it and reply with JSON only: {"name": official ENGLISH card name as in English editions (translate if printed in another language; keep suffixes like ex, V, VMAX, GX), "name_printed": name exactly as printed, "number": collector number before the slash including any letter prefix (e.g. "025", "TG05", "SV049", "SWSH123"), "total": number after the slash or null, "set_code": set abbreviation printed near the number or null, "language": two-letter code}. If it is not a Pokémon card reply {"error":"no_card"}.';
+async function aiRead(canvas){
+  const blob = await toBlob(canvas, 1280, .88), data = (await b2d(blob)).split(',')[1];
+  const body = { contents:[{ parts:[{ text:AI_PROMPT }, { inline_data:{ mime_type:'image/jpeg', data } }] }], generationConfig:{ temperature:0, responseMimeType:'application/json' } };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.gmodel || 'gemini-flash-latest')}:generateContent?key=${encodeURIComponent(S.gkey)}`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+  if (!r.ok) throw new Error('IA ' + r.status);
+  const j = await r.json(), txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  const o = JSON.parse(txt.replace(/^\s*```(?:json)?|```\s*$/g, '').trim());
+  if (o.error) return { none:true };
+  let nums = o.number ? parseNums(`${o.number}/${o.total ?? ''}`) : [];
+  if (o.number && !nums.length) { const m = String(o.number).toUpperCase().match(/^([A-Z]{0,4})\s?0*(\d+)/); if (m) nums = [{ key:(PREFIX.includes(m[1]) ? m[1] : '') + (+m[2]), den:o.total ? +String(o.total).replace(/\D/g, '') || null : null, hint:PROMO[m[1]] }]; }
+  return { names:[o.name, o.name_printed].filter(Boolean), nums };
+}
+function rotate180(c){ const o = canvasOf(c.width, c.height), g = o.getContext('2d'); g.translate(c.width, c.height); g.rotate(Math.PI); g.drawImage(c, 0, 0); return o; }
 
 /* ---------- navegación ---------- */
 const VIEWS = { escanear:'scan', coleccion:'coll', buscar:'search', ajustes:'set' };
@@ -584,7 +674,7 @@ async function startCam(){
   if (stream || document.hidden) return;
   $('#camErr').hidden = true;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false });
+    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:3840 }, height:{ ideal:2160 } }, audio:false });
     const v = $('#cam'); v.srcObject = stream; await v.play().catch(() => {});
     track = stream.getVideoTracks()[0];
     const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -600,42 +690,67 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopC
 $('#btnTorch').onclick = async () => { if (!track) return; torchOn = !torchOn; try { await track.applyConstraints({ advanced:[{ torch:torchOn }] }); $('#btnTorch').classList.toggle('on', torchOn); } catch { torchOn = false; } };
 $('#btnRetryCam').onclick = () => { stopCam(); startCam(); };
 $('#btnGallery').onclick = $('#btnGallery2').onclick = () => $('#fileIn').click();
-$('#fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) scan(await fileCanvas(f)); };
-$('#btnShot').onclick = () => { const v = $('#cam'); if (!stream || !v.videoWidth) { $('#fileIn').click(); return; } scan(grabFrame(v)); };
+$('#fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { const c = await fileCanvas(f, true); scan(c.card, c.full); } };
+$('#btnShot').onclick = () => { const v = $('#cam'); if (!stream || !v.videoWidth) { $('#fileIn').click(); return; } const full = canvasOf(v.videoWidth, v.videoHeight); full.getContext('2d').drawImage(v, 0, 0); scan(grabFrame(v), full); };
 
-const STEPS = ['Leyendo el número de la carta', 'Leyendo el nombre', 'Buscando entre todas las expansiones', 'Consultando precios'];
-function steps(i){
+const STEPS = ['Preparando la base de cartas', 'Leyendo la carta', 'Buscando coincidencias', 'Consultando precios'];
+function steps(i, extra){
   const b = $('#busy'); b.hidden = i < 0;
-  $('#steps').innerHTML = STEPS.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'act' : ''}">${s}</li>`).join('');
+  $('#steps').innerHTML = STEPS.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'act' : ''}">${s}${k === i && extra ? ` <span style="opacity:.7">${esc(extra)}</span>` : ''}</li>`).join('');
 }
 let scanning = false;
-async function scan(card){
+async function scan(card, full){
   if (scanning) return; scanning = true;
-  const photo = card;
+  const photo = card, names = [], nums = [];
+  let cands = [], aiNote = '';
   try {
     steps(0);
-    let num = parseNumber(await ocr(strip(card, 0, .875, 1, .985, 1500), 11));
-    if (!num) num = parseNumber(await ocr(strip(card, 0, .875, 1, .985, 1500, true), 11));
+    const idx = await getIndex();
     steps(1);
-    let name = cleanName(await ocr(strip(card, .05, .02, .8, .115, 1100), 7));
-    if (name.length < 3) name = cleanName(await ocr(strip(card, .05, .02, .8, .115, 1100, true), 7));
+    if (S.gkey) {
+      steps(1, '· con IA');
+      try { const ai = await aiRead(card); if (ai?.none) aiNote = 'La IA no ve una carta Pokémon en la foto.'; else if (ai) { names.push(...ai.names); nums.push(...ai.nums); cands = match(idx, { names, nums }); } }
+      catch (e) { aiNote = /IA 4/.test(e.message) ? 'La clave de IA no funciona o se ha agotado la cuota de hoy; uso el lector normal.' : 'La IA no ha respondido; uso el lector normal.'; }
+    }
+    if (!confident(cands)) {
+      const rot = () => rotate180(card);
+      const passes = [
+        ['n', () => strip(card, 0, .86, 1, .99, 1600), 11],
+        ['t', () => strip(card, .04, .02, .86, .12, 1200), 7],
+        ['n', () => strip(card, 0, .86, 1, .99, 1600, true), 11],
+        ['t', () => strip(card, .04, .02, .86, .12, 1200, true), 7],
+        ['n', () => strip(card, 0, .875, .55, .99, 2000), 11],
+        ['n', () => strip(card, .45, .875, 1, .99, 2000), 11],
+        ['a', () => strip(card, 0, 0, 1, 1, 1500), 11],
+        ['a', () => full ? strip(full, 0, 0, 1, 1, Math.min(2200, full.width)) : null, 11],
+        ['n', () => strip(rot(), 0, .86, 1, .99, 1600), 11],
+        ['t', () => strip(rot(), .04, .02, .86, .12, 1200), 7],
+      ];
+      for (const [k, [kind, mk, psm]] of passes.entries()) {
+        steps(1, `${k + 1}/${passes.length}`);
+        const c = mk(); if (!c) continue;
+        const text = await ocr(c, psm);
+        if (kind !== 't') nums.push(...parseNums(text));
+        if (kind !== 'n') names.push(...nameCands(text));
+        cands = match(idx, { names, nums });
+        if (confident(cands)) break;
+      }
+    }
     steps(2);
-    if (!num) { steps(-1); openSearchFrom(name, photo, 'No he podido leer el número. Busca por nombre:'); return; }
-    const cands = await candidatesByNumber(num.num, num.den, name);
-    if (!cands.length) { steps(-1); openSearchFrom(name, photo, `No encuentro ninguna carta ${num.num}/${num.den}. Busca por nombre:`); return; }
-    const [a, b] = cands;
-    if (cands.length === 1 || (a.score >= .75 && (!b || b.score < a.score - .2))) { steps(3); await openCard(a.id, { photo }); steps(-1); }
-    else { steps(-1); showCands(cands, num, name, photo); }
+    if (!cands.length) { steps(-1); openSearchFrom(cleanName(names.join('\n')), photo, (aiNote ? aiNote + ' ' : '') + 'No he conseguido identificarla. Escribe el nombre (y el número si lo ves):'); return; }
+    if (confident(cands)) { steps(3); await openCard(cands[0].id, { photo }); steps(-1); }
+    else { steps(-1); showCands(cands, nums, names, photo, aiNote); }
   } catch (e) {
-    steps(-1); toast(navigator.onLine ? 'Algo ha fallado al leer la carta. Prueba otra vez o busca a mano.' : 'Sin conexión: hace falta internet para tasar.');
+    steps(-1); toast(navigator.onLine ? 'No se ha podido preparar la base de cartas. Revisa la conexión y prueba otra vez.' : 'Sin conexión: hace falta internet para tasar.');
     console.error(e);
   } finally { scanning = false; }
 }
-function showCands(cands, num, name, photo){
-  $('#candRead').innerHTML = `<span>Número leído: <b class="num">${num.num}/${num.den}</b></span>` + (name ? `<span>Nombre leído: <b>${esc(name)}</b></span>` : '');
-  $('#candGrid').innerHTML = cands.map(c => tileHTML({ id:c.id, image:c.image, name:c.name, sub:`${setLabel(c.set)} · ${c.localId}` })).join('');
+function showCands(cands, nums, names, photo, note){
+  const ns = [...new Set(nums.map(n => n.key + (n.den ? '/' + n.den : '')))].slice(0, 3), nm = cleanName(names.join('\n'));
+  $('#candRead').innerHTML = (ns.length ? `<span>Número: <b class="num">${esc(ns.join(' · '))}</b></span>` : '<span>Número: sin leer</span>') + (nm ? `<span>Nombre: <b>${esc(nm)}</b></span>` : '') + (note ? `<p class="note" style="width:100%">${esc(note)}</p>` : '');
+  $('#candGrid').innerHTML = cands.map(c => tileHTML({ id:c.id, image:c.image, name:c.nameEs && c.ne ? c.nameEs : c.name, sub:`${setLabel(c.set) || c.setId} · ${c.localId}` })).join('');
   $('#candGrid').onclick = async e => { const t = e.target.closest('[data-id]'); if (!t) return; close('#shCand'); await openCard(t.dataset.id, { photo }); };
-  $('#candManual').onclick = () => { close('#shCand'); openSearchFrom(name, photo); };
+  $('#candManual').onclick = () => { close('#shCand'); openSearchFrom(nm, photo); };
   open('#shCand');
 }
 
@@ -649,24 +764,19 @@ async function doSearch(){
   const q = $('#searchQ').value.trim(); if (!q) return;
   const g = $('#searchGrid'), msg = $('#searchMsg');
   g.innerHTML = Array.from({ length:6 }, () => '<div class="tile"><div class="ph"></div><div class="bd"><div class="skel"></div><div class="skel" style="width:60%"></div></div></div>').join('');
-  const m = q.match(/(?:^|\s)#?(\d{1,3})(?:\s*\/\s*(\d{1,3}))?\s*$/);
-  const name = (m ? q.slice(0, m.index) : q).trim(), num = m ? +m[1] : null, den = m && m[2] ? +m[2] : null;
+  const m = q.match(/(?:^|\s)#?([A-Za-z]{0,4}\s?\d{1,3})(?:\s*\/\s*([A-Za-z]{0,2}\s?\d{1,3}))?\s*$/);
+  const name = (m ? q.slice(0, m.index) : q).trim();
+  let nums = [];
+  if (m) { nums = m[2] ? parseNums(`${m[1]}/${m[2]}`) : parseNums(m[1]); if (!nums.length) nums = [{ key:keyOf(m[1]), den:null }]; }
+  if (!name && !nums.length) { g.innerHTML = ''; msg.textContent = 'Escribe el nombre de la carta, su número o los dos.'; return; }
   try {
-    let res;
-    if (!name && num && den) res = (await candidatesByNumber(num, den, '')).map(c => ({ id:c.id, image:c.image, name:c.name, set:c.set, localId:c.localId }));
-    else {
-      if (name.length < 2) { g.innerHTML = ''; msg.textContent = 'Escribe al menos dos letras del nombre.'; return; }
-      const u = l => `${API}${l}/cards?name=${encodeURIComponent(name)}&pagination:page=1&pagination:itemsPerPage=80`;
-      const [es, en, sets] = await Promise.all([getJSON(u('es')).catch(() => []), getJSON(u('en')).catch(() => []), getSets()]);
-      const bySet = new Map(sets.map(s => [s.id, s])), seen = new Map();
-      for (const c of [...(es || []), ...(en || [])]) if (!seen.has(c.id)) seen.set(c.id, c);
-      res = [...seen.values()].map(c => ({ ...c, set: bySet.get(setIdOf(c)) }))
-        .filter(c => num == null || (/^\d+$/.test(c.localId) && parseInt(c.localId, 10) === num && (!den || c.set?.cardCount?.official === den)))
-        .sort((a, b) => (b.set?.order ?? -1) - (a.set?.order ?? -1));
-    }
-    msg.textContent = res.length ? `${res.length} resultado${res.length > 1 ? 's' : ''}${res.length >= 80 ? ' (los más recientes primero; añade el número para afinar)' : ''}` : 'Sin resultados. Prueba con el nombre en inglés o revisa el número.';
-    g.innerHTML = res.map(c => tileHTML({ id:c.id, image:c.image, name:c.name, sub:`${setLabel(c.set) || setIdOf(c)} · ${c.localId}` })).join('');
-  } catch (e) { g.innerHTML = ''; msg.textContent = navigator.onLine ? 'No se ha podido buscar ahora mismo. Inténtalo de nuevo.' : 'Sin conexión.'; }
+    const idx = await getIndex();
+    let res = match(idx, { names: name ? [name] : [], nums }, 150);
+    res = name ? res.filter(c => c.ns >= .62 && (!nums.length || c.num)) : res.filter(c => c.num && (!nums.some(x => x.den) || c.den));
+    if (name && nums.length && !res.length) res = match(idx, { names:[name], nums:[] }, 150).filter(c => c.ns >= .62);
+    msg.textContent = res.length ? `${res.length >= 150 ? 'Más de 150' : res.length} resultado${res.length > 1 ? 's' : ''}${res.length >= 40 ? ' · añade el número para afinar' : ''}` : 'Sin resultados. Revisa el nombre o prueba solo con el número (por ejemplo 25/198).';
+    g.innerHTML = res.map(c => tileHTML({ id:c.id, image:c.image, name:c.nameEs && c.ne ? `${c.nameEs} · ${c.name}` : c.name, sub:`${setLabel(c.set) || c.setId} · ${c.localId}` })).join('');
+  } catch (e) { g.innerHTML = ''; msg.textContent = navigator.onLine ? 'No se ha podido cargar la base de cartas. Inténtalo de nuevo.' : 'Sin conexión.'; }
 }
 $('#searchForm').onsubmit = e => { e.preventDefault(); doSearch(); };
 $('#searchGrid').onclick = e => { const t = e.target.closest('[data-id]'); if (t) openCard(t.dataset.id, { photo: pendingPhoto }); };
@@ -855,10 +965,15 @@ $('#btnRefreshAll').onclick = async () => {
 
 /* ---------- ajustes, copia de seguridad ---------- */
 async function renderSettings(){
+  $('#setGKey').value = S.gkey; $('#setGModel').value = S.gmodel;
+  try { const ii = JSON.parse(localStorage.getItem('holo.idx') || 'null'); if (ii) $('#idxInfo').textContent = `${ii.n.toLocaleString('es-ES')} cartas Pokémon en inglés y español, actualizada el ${new Date(ii.t).toLocaleDateString('es-ES')}. Sirve para identificar y buscar aunque el nombre o el número se lean con errores.`; } catch {}
   $('#setBasis').value = S.basis; $('#setCond').checked = S.cond; $('#setKey').value = S.key; $('#setRate').value = S.rate;
   try { const e = await navigator.storage?.estimate?.(); const items = await dbAll('items'); $('#storeInfo').textContent = `${items.length} entradas guardadas${e ? ` · ${(e.usage / 1048576).toFixed(1).replace('.', ',')} MB usados en este dispositivo` : ''}.`; } catch {}
 }
 $('#setBasis').onchange = e => { S.basis = e.target.value; saveS(); };
+$('#setGKey').onchange = e => { S.gkey = e.target.value.trim(); saveS(); toast(S.gkey ? 'Clave de IA guardada' : 'Clave de IA quitada'); };
+$('#setGModel').onchange = e => { S.gmodel = e.target.value.trim() || DEF.gmodel; e.target.value = S.gmodel; saveS(); };
+$('#btnIdx').onclick = async () => { const b = $('#btnIdx'); b.disabled = true; b.textContent = 'Descargando…'; idxP = null; setsP = null; try { const i = await getIndex(true); toast(`Base actualizada: ${i.length.toLocaleString('es-ES')} cartas`); } catch { toast('No se ha podido actualizar la base'); } b.disabled = false; b.textContent = 'Actualizar base de cartas'; renderSettings(); };
 $('#setCond').onchange = e => { S.cond = e.target.checked; saveS(); };
 $('#setKey').onchange = e => { S.key = e.target.value.trim(); saveS(); toast(S.key ? 'Clave guardada' : 'Clave quitada'); };
 $('#setRate').onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v > 0) { S.rate = v; saveS(); } else e.target.value = S.rate; };
@@ -890,9 +1005,9 @@ $('#btnWipe').onclick = async () => {
 
 /* ---------- arranque ---------- */
 route(); updateTop();
-getSets().catch(() => {});
+getSets().catch(() => {}); setTimeout(() => getIndex().catch(() => {}), 1500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__holo = { parseNumber, cleanName, sim };
+window.__holo = { parseNumber, parseNums, cleanName, nameCands, sim, match, confident, getIndex };
 }
 </script>
 </body>
